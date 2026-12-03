@@ -2,8 +2,11 @@ import { parseArgs } from 'node:util';
 import type {
   AudioTask,
   EditTask,
+  FilmCard,
   FilmSettings,
   GenerationInput,
+  RenderInput,
+  TemplateValue,
   TranscriptFormat,
 } from './api.ts';
 import { CliError, EXIT } from './errors.ts';
@@ -77,6 +80,25 @@ export function parse(argv: string[]) {
         character: { type: 'string' },
         'brand-logo': { type: 'boolean', default: false },
         q: { type: 'string' },
+        direction: { type: 'string' },
+        set: { type: 'string', multiple: true, default: [] },
+        size: { type: 'string' },
+        width: { type: 'string' },
+        height: { type: 'string' },
+        css: { type: 'string' },
+        transparent: { type: 'boolean', default: false },
+        video: { type: 'boolean', default: false },
+        matte: { type: 'string' },
+        name: { type: 'string' },
+        description: { type: 'string' },
+        fields: { type: 'string' },
+        tag: { type: 'string', multiple: true, default: [] },
+        subtitles: { type: 'string' },
+        'title-card': { type: 'string' },
+        'end-card': { type: 'string' },
+        'lower-thirds': { type: 'string' },
+        characters: { type: 'string' },
+        'avatar-model': { type: 'string' },
       },
     });
   } catch (error) {
@@ -325,9 +347,11 @@ export const EDIT_COMMANDS: Record<EditTask, string> = {
   'remove-background': 'remove-bg',
   'upscale-image': 'upscale',
   'upscale-video': 'upscale-video',
+  'talking-avatar': 'avatar',
 };
 
 const VIDEO_UPSCALE_RESOLUTIONS = ['1080P', '2K', '4K'];
+const AVATAR_RESOLUTIONS = ['480p', '720p'];
 
 /** A `makemidas remove-bg|upscale|upscale-video` request (kind edit). */
 export function editInput(task: EditTask, v: Values): GenerationInput {
@@ -341,13 +365,39 @@ export function editInput(task: EditTask, v: Values): GenerationInput {
     'format',
   ];
   if (task !== 'upscale-image') others.push('scale');
-  if (task !== 'upscale-video') others.push('resolution');
-  refuse(v, others, command);
+  if (task !== 'upscale-video' && task !== 'talking-avatar') {
+    others.push('resolution');
+  }
+  if (task !== 'talking-avatar') others.push('direction');
+  refuse(
+    v,
+    task === 'talking-avatar'
+      ? others.filter((name) => name !== 'character')
+      : others,
+    command
+  );
   const input: GenerationInput = {
     kind: 'edit',
     task,
     ...(v.model ? { model: v.model } : {}),
   };
+  if (task === 'talking-avatar') {
+    if (v.resolution !== undefined) {
+      const resolution = v.resolution.toLowerCase();
+      if (!AVATAR_RESOLUTIONS.includes(resolution)) {
+        throw usageError('--resolution must be 480p or 720p.');
+      }
+      input.resolution = resolution;
+    }
+    if (v.direction !== undefined) {
+      const direction = v.direction.trim();
+      if (direction.length > 1000) {
+        throw usageError('--direction is at most 1,000 characters.');
+      }
+      if (direction) input.prompt = direction;
+    }
+    if (v.character) input.characterId = v.character;
+  }
   if (task === 'upscale-image' && v.scale !== undefined) {
     const scale = Number(v.scale.replace(/x$/i, ''));
     if (![1, 2, 4, 8].includes(scale)) {
@@ -443,10 +493,176 @@ export function filmSettings(v: Values): Partial<FilmSettings> {
     }
     settings.transition = v.transition as FilmSettings['transition'];
   }
+  if (v.style) {
+    if (v.style !== 'film' && v.style !== 'social') {
+      throw usageError(
+        '--style must be film or social (a short vertical video for TikTok, Reels or Shorts).'
+      );
+    }
+    settings.style = v.style;
+  }
+  if (v.subtitles !== undefined) settings.subtitles = onOff(v.subtitles, 'subtitles');
+  if (v['lower-thirds'] !== undefined) {
+    settings.lowerThirds = onOff(v['lower-thirds'], 'lower-thirds');
+  }
+  if (v['title-card'] !== undefined) {
+    settings.titleCard = filmCard(v['title-card']);
+  }
+  if (v['end-card'] !== undefined) settings.endCard = filmCard(v['end-card']);
+  if (v.characters !== undefined) {
+    settings.characterIds =
+      v.characters === 'none'
+        ? []
+        : v.characters
+            .split(',')
+            .map((id) => id.trim())
+            .filter(Boolean);
+    if (settings.characterIds.length > 4) {
+      throw usageError('--characters takes up to 4 character ids.');
+    }
+  }
+  if (v['avatar-model']) settings.avatarModel = v['avatar-model'];
   return settings;
+}
+
+function onOff(value: string, name: string): boolean {
+  const lower = value.toLowerCase();
+  if (lower === 'on' || lower === 'true' || lower === 'yes') return true;
+  if (lower === 'off' || lower === 'false' || lower === 'no') return false;
+  throw usageError(`--${name} must be on or off.`);
+}
+
+/** `--title-card on|off|"<title>"`: the default card, none, or one with that title. */
+function filmCard(value: string): FilmCard | null {
+  const lower = value.trim().toLowerCase();
+  if (lower === 'off' || lower === 'none') return null;
+  if (lower === 'on' || lower === 'yes') return {};
+  if (value.trim().length > 80) {
+    throw usageError('A card title is at most 80 characters.');
+  }
+  return { title: value.trim() };
 }
 
 /** About how long the film should be, in seconds. */
 export function filmSeconds(v: Values): number | undefined {
   return intOption(v.seconds, 'seconds', 10, 120);
+}
+
+// ---------------------------------------------------------------- templates
+
+const TEMPLATE_SIZES = ['square', 'portrait', 'story', 'landscape', 'og'];
+const IMAGE_FILE = /\.(jpe?g|png|webp)$/i;
+
+/**
+ * One `--set field=value`: text as given; `asset:<id>`,
+ * `generation:<id>[/<n>]`, `background:<id>` and `brand-image:<id>` are
+ * images; an empty value clears the field. A local image is uploaded to
+ * the asset library first (the caller swaps `file:<path>` for its asset).
+ */
+export function templateValue(raw: string): TemplateValue {
+  if (raw === '') return null;
+  const [prefix, ...rest] = raw.split(':');
+  const id = rest.join(':');
+  if (id) {
+    switch (prefix) {
+      case 'asset':
+        return { assetId: id };
+      case 'generation': {
+        const [generationId, n] = id.split('/');
+        const index = n === undefined ? 0 : Number(n) - 1;
+        if (!Number.isInteger(index) || index < 0 || index > 7) {
+          throw usageError('Write generation:<id>/<n> with n from 1 to 8.');
+        }
+        return { generationId, index };
+      }
+      case 'background':
+        return { backgroundId: id };
+      case 'brand-image':
+        return { brandImageId: id };
+    }
+  }
+  return raw;
+}
+
+/** `--set a=b` pairs; values of local image files are returned apart. */
+export function templateValues(sets: string[]): {
+  values: Record<string, TemplateValue>;
+  files: Record<string, string>;
+} {
+  const values: Record<string, TemplateValue> = {};
+  const files: Record<string, string> = {};
+  for (const set of sets) {
+    const eq = set.indexOf('=');
+    if (eq < 1) {
+      throw usageError(`Write --set field=value (got "${set}").`);
+    }
+    const field = set.slice(0, eq).trim();
+    const raw = set.slice(eq + 1);
+    if (IMAGE_FILE.test(raw) && !raw.includes(':')) files[field] = raw;
+    else values[field] = templateValue(raw);
+  }
+  return { values, files };
+}
+
+/** Size, format and video options shared by `render` and `html`. */
+export function renderOptions(v: Values): Omit<RenderInput, 'templateId' | 'values' | 'html'> {
+  const out: Omit<RenderInput, 'templateId' | 'values' | 'html'> = {};
+  if (v.size) {
+    if (!TEMPLATE_SIZES.includes(v.size)) {
+      throw usageError(`--size must be ${TEMPLATE_SIZES.join(', ')}.`);
+    }
+    out.size = v.size;
+  }
+  const width = intOption(v.width, 'width', 200, 2048);
+  const height = intOption(v.height, 'height', 200, 2048);
+  if ((width === undefined) !== (height === undefined)) {
+    throw usageError('Give --width and --height together.');
+  }
+  if (width !== undefined && v.size) {
+    throw usageError('Use --size or --width and --height, not both.');
+  }
+  if (width !== undefined) out.width = width;
+  if (height !== undefined) out.height = height;
+  if (v.video) {
+    if (v.scale !== undefined) throw usageError('--scale is for images.');
+    const seconds = intOption(v.seconds, 'seconds', 2, 15);
+    if (seconds !== undefined) out.seconds = seconds;
+    if (v.format !== undefined) {
+      const format = v.format.toLowerCase();
+      if (format !== 'mp4' && format !== 'mov') {
+        throw usageError('--format must be mp4 or mov (mov keeps transparency).');
+      }
+      out.format = format;
+    }
+    if (v.matte !== undefined) {
+      if (!/^#[0-9a-f]{6}$/i.test(v.matte)) {
+        throw usageError('--matte takes a color like #00b140.');
+      }
+      out.matte = v.matte;
+    }
+  } else {
+    if (v.seconds !== undefined || v.matte !== undefined) {
+      throw usageError('--seconds and --matte go with --video.');
+    }
+    if (v.scale !== undefined) {
+      if (v.scale !== '1' && v.scale !== '2') {
+        throw usageError('--scale must be 1 or 2.');
+      }
+      out.scale = Number(v.scale) as 1 | 2;
+    }
+    if (v.format !== undefined) {
+      const format = v.format.toLowerCase();
+      if (format !== 'png' && format !== 'webp') {
+        throw usageError('--format must be png or webp (mp4 or mov with --video).');
+      }
+      out.format = format;
+    }
+  }
+  return out;
+}
+
+/** `--brand <id|default|none>` on a render: left out uses the default brand. */
+export function renderBrand(value: string | undefined): string | null | undefined {
+  if (value === undefined || value === 'default') return undefined;
+  return value === 'none' ? null : value;
 }

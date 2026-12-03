@@ -1,11 +1,13 @@
-# MakeMidas CLI: AI image and video generation for AI agents
+# MakeMidas CLI: AI image, video and audio generation for AI agents
 
 An AI image, video and audio generation CLI for Claude Code, Cursor, Codex,
 Gemini CLI, OpenClaw and people at a terminal. One command reaches Nano
 Banana, GPT Image, Seedream, Flux, Seedance, Kling, Veo, Wan, Suno, Lyria,
 Gemini TTS, Whisper and more through [MakeMidas](https://makemidas.com), paid
 with your MakeMidas credits. It also transcribes audio, removes backgrounds,
-upscales images and videos, and compares image models side by side. Coding
+upscales images and videos, lip-syncs talking avatars, renders HTML
+templates and your own HTML to images and videos, makes short films from a
+brief, and compares image models side by side. Coding
 agents run it like any other command; the
 [agent skill](https://github.com/makemidas-ai/skills) teaches them the
 options, and the same account works in ChatGPT and Claude through the
@@ -18,6 +20,8 @@ makemidas image "a lighthouse at dawn, film photo" --aspect 16:9
 makemidas video "the waves roll in" --ref lighthouse.png --duration 5
 makemidas speech "Welcome back." --delivery "warm and unhurried"
 makemidas transcribe interview.m4a --format srt
+makemidas render quote-card --set quote="Make it simple." --set author=Ada
+makemidas film new "a 15-second social video for our mugs" --style social --max-credits 30
 ```
 
 ## Commands
@@ -36,9 +40,15 @@ makemidas transcribe interview.m4a --format srt
 | `remove-bg <image>` | Remove the background; saves a transparent WebP |
 | `upscale <image> [--scale 1\|2\|4\|8]` | Upscale an image (1 sharpens at the same size; default 2) |
 | `upscale-video <video> [--resolution 1080P\|2K\|4K]` | Upscale an MP4 or MOV clip of up to 60 s (default 2K) |
+| `avatar <photo> <voice>` | Lip-sync a portrait to a voice track (a talking avatar video); `--character <id>` in place of the photo ([below](#talking-avatars)) |
 | `compare "<prompt>" --models a,b[,c,d]` | One prompt on 2–4 image models, one image each |
+| `templates [<category>]`, `template <id>` | HTML templates (built-in and saved), their fields and today's free renders |
+| `render <id> --set f=v…` | Fill a template and save the image, or `--video` for an animated one ([below](#templates-and-your-own-html)) |
+| `html <page.html\|->` | Render your own HTML and CSS to an image, or `--video` to play its CSS animations |
+| `template save\|update\|delete …` | Keep your own page as a template with fill-in fields |
 | `film new "<brief>"`, `film get/approve/redo/download …` | Film projects: script and storyboard, approved frames and clips, an assembled film ([below](#film-projects)) |
 | `brands [<id>\|default]`, `characters`, `assets [--q] [--kind]` | Saved brands (with their guidelines), characters and asset-library files to build on |
+| `assets upload <file\|url>… [--name] [--tag t]`, `assets delete <id>` | Keep files in the asset library, or remove one |
 | `get <id> [--wait]` | Fetch a generation and save its files |
 | `list [--limit n] [--before t]` | Recent generations |
 | `delete <id> [--yes]` | Delete a finished or failed generation and its files (no refund) |
@@ -46,7 +56,7 @@ makemidas transcribe interview.m4a --format srt
 | `credits buy` (or `credits link`) | Links to buy a plan or credit pack, with prices; opens nothing |
 | `models [image\|video\|audio\|transcription\|edit]` | Model ids, options and credit prices |
 | `models <id>` | One model: options, defaults, voices, prices and an example request |
-| `estimate <command> "<prompt>"\|<file>` | Price a request without charging; `<command>` is `image`, `video`, `music`, `sfx`, `speech`, `transcribe`, `remove-bg`, `upscale` or `upscale-video`, with that command's options |
+| `estimate <command> "<prompt>"\|<file>` | Price a request without charging; `<command>` is `image`, `video`, `music`, `sfx`, `speech`, `transcribe`, `remove-bg`, `upscale`, `upscale-video` or `avatar`, with that command's options |
 | `feedback "<message>" [--kind bug\|feature\|praise\|other] [--generation <id>]` | Send feedback to the MakeMidas team |
 
 Common options: `--model`, `--aspect`, `--resolution`, `--count`, `--ref`
@@ -96,6 +106,68 @@ stdin is not a terminal), 3 not signed in, 4 not enough credits, a plan
 limit or busy (also over `--max-credits`), 5 generation failed (credits
 refunded), 6 network or server error, 7 still rendering.
 
+## Talking avatars
+
+`avatar` turns one portrait photo and a voice track into a lip-synced video
+as long as the track, billed per second of it:
+
+```bash
+makemidas speech "Hi, I'm Ada. Let me show you around." --voice Kore -o .
+makemidas avatar ada.png makemidas-<id>-1.wav -r 720p --direction "smiles, nods once"
+makemidas avatar line.mp3 --character <id> --max-credits 60
+```
+
+The voice track (MP3, WAV, M4A, AAC or OGG, up to 50 MB and 5 minutes, a
+file or a link) is spoken exactly as given; make it with `makemidas speech`
+when you have only a script. `-m kie/infinitetalk` takes up to 15 seconds at
+480p or 720p, `-m kwaivgi/kling-ai-avatar` up to 5 minutes at 720p; left
+out, the first model on sale is used (`makemidas models edit`).
+`--direction` describes expression and movement. `makemidas estimate avatar
+<photo> <voice>` prices it first.
+
+## Templates and your own HTML
+
+Image models get text wrong; templates don't. Built-in templates make quote
+cards, announcement posts, link preview (OG) images, product promos, title
+cards, transparent lower thirds and stat cards, filled with your default
+brand's colors, fonts and logo:
+
+```bash
+makemidas templates                        # ids, sizes, free renders left today
+makemidas template quote-card              # its fields, as --set lines
+makemidas render quote-card --set quote="Make it simple." --set author=Ada --size portrait
+makemidas render og-image --set title="Launch week" --brand none --format webp
+makemidas render lower-third --set name=Ada --video --format mov   # keeps transparency
+```
+
+`--set field=value` takes text as written; image fields take
+`asset:<id>`, `generation:<id>[/<n>]`, `background:<id>` (built-in photos a
+field lists), `brand-image:<id>`, or a local JPG, PNG or WebP, which is
+kept in your asset library first. An empty value clears a field.
+
+Your own page renders the same way: no JavaScript runs, images are data
+URLs or your files as `asset:<id>` / `generation:<id>`, fonts come from
+Google Fonts, and every other URL is removed.
+
+```bash
+makemidas html card.html --css card.css --size og
+makemidas html intro.html --video --seconds 6 --size landscape    # CSS animations
+makemidas template save card.html --name "Launch card" --fields fields.json --width 1200 --height 630
+makemidas render <saved-id> --set title="Spring sale"
+```
+
+A saved template's fields fill its placeholders: a text field the element
+with `data-var-text="<id>"`, an image field `<img data-var-src="<id>">`, a
+color field the CSS variable `--<id>`, a choice `data-<id>` on `<html>`.
+`fields.json` is a list (or `{ "fields": [...] }`) of `{ "id", "type":
+"text"|"color"|"image"|"choice", "label", "default", … }`; text fields
+need `maxLength`, choices `options`.
+
+The first image renders each UTC day are free (10, or 100 on a paid plan),
+templates and HTML together, then 1 credit each. Videos (2–15 seconds, MP4,
+or MOV for transparent templates; `--matte #rrggbb` sets what sits behind a
+transparent page in an MP4) cost 1 credit per started 5 seconds.
+
 ## Brands, characters and the asset library
 
 Images and videos can follow a saved brand and reuse saved characters and
@@ -107,6 +179,8 @@ makemidas image "our cold brew on a desk" --brand default --brand-logo
 makemidas video "she waves at the camera" --character <id> -d 5
 makemidas assets --q "product shot" --kind image
 makemidas image "the same bottle on a beach" --ref asset:<id>
+makemidas assets upload logo.png bottle.jpg --tag brand
+makemidas assets delete <id> --yes
 ```
 
 `--brand <id|default>` adds the brand's guidelines to the prompt (and, for
@@ -149,22 +223,39 @@ makemidas film download <id> --pieces -o ./cut      # clips, audio, timeline.jso
   `--speech-model`, `--voice`, `--music-model <id|none>`, `--music-prompt`,
   `--transition cut|fade|crossfade`, `--clip-audio`, `--brand <id|none>`. After
   the film is approved only the voiceover model and voice can change.
+- `--style social` writes a short vertical video to stop the scroll on
+  TikTok, Reels or Shorts (9:16, about 15 seconds and subtitles on by
+  default). `--subtitles on|off` burns the voiceover in as subtitles;
+  `--title-card` and `--end-card` take `on`, `off` or a title for an
+  animated card (1 credit per started 5 seconds, approved with the film);
+  `--lower-thirds on` shows each speaker's name the first time they speak.
+- Cast: `--characters <id,…>` (up to 4 saved characters). A shot with
+  `"type": "talking"` and a `characterId` in the storyboard file has that
+  character say its voiceover to camera, lip-synced by `--avatar-model`
+  (priced per second of the line).
+- With each storyboard the script model adds a self-check (the question the
+  opening raises, the shot that pays it off, the one surprise); read it with
+  `film get <id> --json` under `settings.storyboardCheck`.
 - `--wait` follows the frames, the film and the assembly (`--timeout`,
   default 15 minutes); it polls the assembly every 8 seconds, which keeps the
   render moving. A paused project (out of credits) exits 4: top up, then
   `makemidas film resume <id>`.
-- `film download --pieces` saves every clip, voiceover and the music with a
-  `timeline.json` (start, duration and local file of each piece) for your own
-  ffmpeg cut or an agent's.
+- `film download` saves the film and, when it has subtitles, its `.srt`.
+  `--pieces` saves every clip (`title-card`, `clip-<n>`, `end-card`),
+  voiceover and the music with a `timeline.json` (start, duration and local
+  file of each piece) for your own ffmpeg cut or an agent's. A talking clip
+  already carries its line: use its sound or the voiceover, not both.
 - The storyboard file for `film update --file` is a JSON list of shots (or
   `{ "shots": [...] }`), each with `prompt` and `duration`, and optionally
-  `id` (keep a shot and its frame), `description`, `camera` and `voiceover`.
+  `id` (keep a shot and its frame), `type` (`normal` or `talking`),
+  `description`, `camera`, `voiceover`, `characterId` and `assetIds`.
 
 ## Credits
 
-Every generation spends credits at the same prices as the website. There
-are no free credits: credits come from a monthly plan or a one-time credit
-pack (`makemidas credits buy` prints the links and prices). `makemidas
+Every generation spends credits at the same prices as the website. A new
+account gets free credits once its email is verified; after that, credits
+come from a monthly plan or a one-time credit pack (`makemidas credits buy`
+prints the links and prices). `makemidas
 models` shows the prices;
 `--quoted-credits <n>` refuses to charge anything else.
 
@@ -184,7 +275,7 @@ makemidas estimate upscale-video clip.mp4 --resolution 4K
 
 Or price and run in one step: `--max-credits <n>` on any generating command
 (`image`, `video`, `music`, `sfx`, `speech`, `transcribe`, `remove-bg`,
-`upscale`, `upscale-video`, `compare`) estimates first and stops (exit 4, nothing charged) when the request costs
+`upscale`, `upscale-video`, `avatar`, `compare`) estimates first and stops (exit 4, nothing charged) when the request costs
 more than `n` or more than your balance. Otherwise it sends the estimated
 request back at exactly the quoted price, with reference images and files
 uploaded once. `compare` prices each model and quotes the total:

@@ -130,7 +130,7 @@ export interface WaitOptions {
 }
 
 /** Save every finished output into `dir`; returns the file paths. */
-async function saveOutputs(
+export async function saveOutputs(
   api: Api,
   generation: Generation,
   save: SaveOptions
@@ -150,7 +150,7 @@ async function saveOutputs(
 }
 
 /** Keep asking for a running generation until it finishes or time runs out. */
-async function waitFor(
+export async function waitFor(
   api: Api,
   generation: Generation,
   timeoutMin: number
@@ -164,7 +164,7 @@ async function waitFor(
   return current;
 }
 
-function report(
+export function report(
   g: Globals,
   generation: Generation,
   files: string[],

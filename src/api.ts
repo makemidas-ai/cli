@@ -127,7 +127,7 @@ export type Model =
     })
   | (ModelBase & {
       kind: 'edit';
-      task: 'remove-background' | 'upscale-image' | 'upscale-video';
+      task: EditTask;
       input: string;
       limits: string;
       credits?: { resolution: string; credits: number }[];
@@ -165,7 +165,11 @@ export interface Estimate {
 }
 
 export type AudioTask = 'music' | 'sfx' | 'speech';
-export type EditTask = 'remove-background' | 'upscale-image' | 'upscale-video';
+export type EditTask =
+  | 'remove-background'
+  | 'upscale-image'
+  | 'upscale-video'
+  | 'talking-avatar';
 
 export interface GenerationInput {
   kind: Kind;
@@ -174,7 +178,10 @@ export interface GenerationInput {
   model?: string;
   /** Audio and edits. */
   task?: AudioTask | EditTask;
-  /** Transcription and video upscale: an id from audio- or video-uploads. */
+  /**
+   * Transcription, video upscale and talking avatars: an id from audio-,
+   * video- or voice-uploads.
+   */
   fileId?: string;
   aspectRatio?: string;
   /** Null for a model without resolution choices. */
@@ -211,7 +218,7 @@ export interface GenerationInput {
   quotedCredits?: number;
 }
 
-/** `POST /audio-uploads` and `POST /video-uploads`: the file, measured and priced. */
+/** `POST /audio-, /video- and /voice-uploads`: the file, measured and priced. */
 export interface MediaUpload {
   fileId: string;
   fileName?: string;
@@ -222,6 +229,8 @@ export interface MediaUpload {
   credits: number;
   /** Video uploads: the upscale price for each output box. */
   creditsByResolution?: Record<string, number>;
+  /** Voice uploads: each talking avatar model's price by size. */
+  creditsByModel?: Record<string, Record<string, number>>;
 }
 
 export interface CompareInput {
@@ -300,13 +309,19 @@ export interface FilmPiece {
   error?: string;
 }
 
+export type FilmShotType = 'normal' | 'talking';
+
 export interface FilmShot {
   id: string;
   position: number;
+  /** talking: a cast character says the voiceover to camera, lip-synced. */
+  type?: FilmShotType;
   description: string;
   prompt: string;
   camera: string | null;
   duration: number;
+  /** How long it runs in the film (a talking shot: its line, measured). */
+  seconds?: number;
   characterId: string | null;
   voiceover: string | null;
   assetIds: string[];
@@ -318,7 +333,21 @@ export interface FilmShot {
   credits: { frame: number; clip: number; voice: number };
 }
 
+export type FilmStyle = 'film' | 'social';
+
+/** A title or end card: an animated template video; null for none. */
+export interface FilmCard {
+  templateId?: 'title-card' | 'quote-card';
+  seconds?: number;
+  /** The main line; the film title (end card: the brand) when left out. */
+  title?: string | null;
+  /** The small line; the brand name when left out. */
+  subtitle?: string | null;
+}
+
 export interface FilmSettings {
+  /** film, or social: a short vertical video written to stop the scroll. */
+  style: FilmStyle;
   aspectRatio: string;
   videoModel: string;
   resolution: string;
@@ -332,6 +361,14 @@ export interface FilmSettings {
   brandId: string | null;
   characterIds: string[];
   transition: 'cut' | 'fade' | 'crossfade';
+  /** Burn the voiceover in as subtitles. */
+  subtitles: boolean;
+  titleCard: FilmCard | null;
+  endCard: FilmCard | null;
+  /** Each character's name over the shot where they first speak. */
+  lowerThirds: boolean;
+  /** The talking avatar model that makes talking shots. */
+  avatarModel: string;
 }
 
 export interface FilmTimeline {
@@ -339,7 +376,16 @@ export interface FilmTimeline {
   resolution: string;
   transition: string;
   seconds: number;
-  clips: { shotId: string; start: number; duration: number; url: string }[];
+  clips: {
+    /** title_card and end_card open and close the film, when it has them. */
+    kind?: 'shot' | 'title_card' | 'end_card';
+    shotId: string | null;
+    start: number;
+    duration: number;
+    url: string;
+    /** Lip-synced to its voiceover and carrying it: use one of the two. */
+    talking?: boolean;
+  }[];
   voiceover: { shotId: string; start: number; url: string }[];
   music: { url: string } | null;
   howTo: string;
@@ -356,13 +402,19 @@ export interface Film {
   pausedReason: string | null;
   shots: FilmShot[];
   music: FilmPiece | null;
+  titleCard?: FilmPiece | null;
+  endCard?: FilmPiece | null;
   assembly: FilmPiece | null;
+  /** A share link asked for on the website: reviewed before it goes live. */
+  share?: { status: 'pending' | 'live' | 'rejected'; url: string | null } | null;
   /** Credits the next approval asks for (frames or film), 0 when none. */
   pendingCredits: number;
   next: FilmNext;
   seconds: number;
   /** The assembled film, signed for an hour. */
   filmUrl: string | null;
+  /** Its SRT subtitles, when it has them. */
+  subtitlesUrl?: string | null;
   /** Once every clip is made: everything needed to assemble it yourself. */
   timeline: FilmTimeline | null;
   webUrl: string;
@@ -381,6 +433,7 @@ export interface FilmSummary {
 /** A shot as `PATCH /films/{id}` takes it; one without `id` is new. */
 export interface FilmShotInput {
   id?: string;
+  type?: FilmShotType;
   description?: string;
   prompt: string;
   camera?: string | null;
@@ -433,7 +486,111 @@ export interface Asset {
   createdAt: string;
 }
 
-export type MediaUploadKind = 'audio' | 'video';
+export interface AssetUsage {
+  tier: string;
+  bytes: number;
+  limitBytes?: number;
+  files?: number;
+  [key: string]: unknown;
+}
+
+// ---------------------------------------------------------------- templates
+
+export interface TemplateField {
+  id: string;
+  type: 'text' | 'color' | 'image' | 'choice';
+  label: string;
+  default?: string;
+  maxLength?: number;
+  multiline?: boolean;
+  options?: string[];
+  /** What a brand fills it with: a color role, or "logo". */
+  brand?: string;
+  /** Built-in photos an image field takes as background:<id>. */
+  backgrounds?: string[];
+}
+
+/** `GET /templates`: a built-in template, or one you saved. */
+export interface Template {
+  id: string;
+  name: string;
+  description: string;
+  category: string;
+  sizes: { id: string; width: number; height: number }[];
+  transparent: boolean;
+  /** Set when it also renders as a video. */
+  video: {
+    defaultSeconds: number;
+    minSeconds: number;
+    maxSeconds: number;
+    formats: ('mp4' | 'mov')[];
+    creditsPerSeconds: number;
+  } | null;
+  fields: TemplateField[];
+  saved?: boolean;
+  canvas?: { width: number; height: number };
+  /** A saved template's page. */
+  html?: string;
+  css?: string;
+}
+
+export interface TemplateQuota {
+  freePerDay: number;
+  usedToday: number;
+  freeLeft: number;
+  creditsPerImage: number;
+}
+
+/** A template field's value: text, or an image reference; null clears it. */
+export type TemplateValue =
+  | string
+  | { assetId: string }
+  | { generationId: string; index: number }
+  | { brandImageId: string }
+  | { backgroundId: string }
+  | null;
+
+/** `POST /renders` and `/video-renders`: a template, or your own page. */
+export interface RenderInput {
+  templateId?: string;
+  values?: Record<string, TemplateValue>;
+  /** An id, null for none, left out for the default brand. */
+  brandId?: string | null;
+  html?: string;
+  css?: string;
+  transparent?: boolean;
+  size?: string;
+  width?: number;
+  height?: number;
+  /** Images: 1 or 2 (pixel density). */
+  scale?: 1 | 2;
+  /** Images: png or webp; videos: mp4 or mov. */
+  format?: string;
+  /** Videos: 2 to 15 seconds. */
+  seconds?: number;
+  /** Videos: the color behind a transparent page in an MP4. */
+  matte?: string;
+}
+
+export interface RenderResult {
+  generation: Generation;
+  credits: number;
+  quota?: TemplateQuota;
+}
+
+/** `POST /templates`: your own page, kept with fill-in fields. */
+export interface SavedTemplateInput {
+  name?: string;
+  description?: string;
+  html?: string;
+  css?: string;
+  width?: number;
+  height?: number;
+  transparent?: boolean;
+  fields?: unknown[];
+}
+
+export type MediaUploadKind = 'audio' | 'video' | 'voice';
 
 interface RequestOptions {
   method?: string;
@@ -469,6 +626,22 @@ const AUDIO_TYPES: Record<string, string> = {
   '.webm': 'audio/webm',
   ...VIDEO_TYPES,
 };
+/** Talking avatar voice tracks. */
+const VOICE_TYPES: Record<string, string> = {
+  '.mp3': 'audio/mpeg',
+  '.wav': 'audio/wav',
+  '.m4a': 'audio/mp4',
+  '.aac': 'audio/aac',
+  '.ogg': 'audio/ogg',
+  '.oga': 'audio/ogg',
+};
+
+/** What the asset library keeps, by file extension. */
+const ASSET_TYPES: Record<string, string> = {
+  ...CONTENT_TYPES,
+  ...AUDIO_TYPES,
+};
+
 const MEDIA_UPLOADS: Record<
   MediaUploadKind,
   { path: string; types: Record<string, string>; what: string }
@@ -479,6 +652,11 @@ const MEDIA_UPLOADS: Record<
     what: 'MP3, WAV, M4A, AAC, FLAC, OGG, Opus, WEBM, MP4 or MOV',
   },
   video: { path: '/video-uploads', types: VIDEO_TYPES, what: 'MP4 or MOV' },
+  voice: {
+    path: '/voice-uploads',
+    types: VOICE_TYPES,
+    what: 'MP3, WAV, M4A, AAC or OGG',
+  },
 };
 
 const isUrl = (source: string) => /^https?:\/\//i.test(source);
@@ -663,9 +841,9 @@ export class Api {
   }
 
   /**
-   * Upload audio or video to transcribe (`audio`), or a video to upscale
-   * (`video`): a local file goes as the raw body, a link as `{ url }` for
-   * the server to download.
+   * Upload audio or video to transcribe (`audio`), a video to upscale
+   * (`video`) or a talking avatar's voice track (`voice`): a local file goes
+   * as the raw body, a link as `{ url }` for the server to download.
    */
   async mediaUpload(kind: MediaUploadKind, source: string): Promise<MediaUpload> {
     const { path, types, what } = MEDIA_UPLOADS[kind];
@@ -752,6 +930,103 @@ export class Api {
     return (
       await this.json<{ generations: Generation[] }>('/generations', { query })
     ).generations;
+  }
+
+  // ---------------------------------------------------------------- assets
+
+  /**
+   * Keep a local file or a public link in the asset library; answers the
+   * asset (`deduped` when the same file was already kept).
+   */
+  async uploadAsset(
+    source: string,
+    opts: { name?: string; tags?: string[] } = {}
+  ): Promise<{ asset: Asset; deduped: boolean; usage: AssetUsage }> {
+    if (isUrl(source)) {
+      return this.json('/assets', {
+        method: 'POST',
+        json: {
+          url: source,
+          ...(opts.name ? { name: opts.name } : {}),
+          ...(opts.tags?.length ? { tags: opts.tags } : {}),
+        },
+      });
+    }
+    const type = ASSET_TYPES[extname(source).toLowerCase()];
+    if (!type) {
+      throw new CliError(
+        `${source}: the asset library keeps JPG, PNG or WebP images, audio, and MP4 or MOV video.`,
+        EXIT.USAGE,
+        'invalid_file'
+      );
+    }
+    let bytes: Uint8Array<ArrayBuffer>;
+    try {
+      bytes = new Uint8Array(await readFile(source));
+    } catch {
+      throw new CliError(`Can't read ${source}`, EXIT.USAGE, 'invalid_file');
+    }
+    const form = new FormData();
+    form.append('file', new Blob([bytes], { type }), opts.name ?? basename(source));
+    const saved = await this.json<{
+      asset: Asset;
+      deduped: boolean;
+      usage: AssetUsage;
+    }>('/assets', { method: 'POST', form });
+    if (opts.tags?.length) {
+      saved.asset = await this.json<Asset>(
+        `/assets/${encodeURIComponent(saved.asset.id)}`,
+        { method: 'PATCH', json: { tags: opts.tags } }
+      );
+    }
+    return saved;
+  }
+
+  async deleteAsset(id: string): Promise<void> {
+    await this.request(`/assets/${encodeURIComponent(id)}`, { method: 'DELETE' });
+  }
+
+  // ---------------------------------------------------------------- templates
+
+  templates(category?: string) {
+    return this.json<{ templates: Template[]; quota: TemplateQuota }>(
+      '/templates',
+      { query: { category } }
+    );
+  }
+
+  template(id: string) {
+    return this.json<Template>(`/templates/${encodeURIComponent(id)}`);
+  }
+
+  saveTemplate(input: SavedTemplateInput) {
+    return this.json<Template>('/templates', { method: 'POST', json: input });
+  }
+
+  updateTemplate(id: string, input: SavedTemplateInput) {
+    return this.json<Template>(`/templates/${encodeURIComponent(id)}`, {
+      method: 'PATCH',
+      json: input,
+    });
+  }
+
+  async deleteTemplate(id: string): Promise<void> {
+    await this.request(`/templates/${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+    });
+  }
+
+  /** An image, done within the request. */
+  render(input: RenderInput) {
+    return this.json<RenderResult>('/renders', { method: 'POST', json: input });
+  }
+
+  /** A video; it answers while rendering, so read the generation until done. */
+  videoRender(input: RenderInput) {
+    return this.json<RenderResult>('/video-renders', {
+      method: 'POST',
+      json: input,
+    });
   }
 
   // ---------------------------------------------------------------- films

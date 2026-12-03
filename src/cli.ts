@@ -12,17 +12,21 @@ import {
   intOption,
   type Parsed,
   parse,
+  renderBrand,
+  renderOptions,
   sourceArg,
+  templateValues,
   transcriptionInput,
   usageError,
 } from './args.ts';
 import * as commands from './commands.ts';
 import * as films from './films.ts';
+import * as templates from './templates.ts';
 import { resolveBaseUrl, VERSION } from './config.ts';
 import { CliError, EXIT, formatError } from './errors.ts';
 import { setQuiet } from './output.ts';
 
-const HELP = `makemidas ${VERSION}: AI images, videos, audio, transcripts and edits from the terminal, with your MakeMidas credits
+const HELP = `makemidas ${VERSION}: AI images, videos, audio, transcripts, edits, templates and short films from the terminal, with your MakeMidas credits
 
 Usage:
   makemidas auth login [--no-browser]   Sign in (opens the browser)
@@ -37,6 +41,8 @@ Usage:
   makemidas remove-bg <image>           Remove the background (transparent WebP)
   makemidas upscale <image>             Upscale an image (--scale 1|2|4|8)
   makemidas upscale-video <video>       Upscale a clip (--resolution 1080P|2K|4K)
+  makemidas avatar <photo> <voice>      Lip-sync a portrait to a voice track (a talking
+                                        avatar); --character <id> in place of the photo
   makemidas compare "<prompt>" --models a,b[,c,d]
                                         One prompt on 2-4 image models
   makemidas get <id>                    Fetch a generation (and save its files)
@@ -45,18 +51,36 @@ Usage:
   makemidas brands [<id>|default]       Saved brands, or one brand's guidelines
   makemidas characters                  Saved characters
   makemidas assets [--q words] [--kind image|video|audio]
-                                        Files in the asset library
+                                        Search the asset library
+  makemidas assets upload <file|url>…   Keep files in the asset library (--name, --tag)
+  makemidas assets delete <id> [--yes]  Remove a file from the library
   makemidas credits                     Credit balance and plan
   makemidas credits buy                 Links and prices for plans and credit packs
   makemidas estimate <command> "<prompt>|<file>"
                                         Price a request without charging: image,
                                         video, music, sfx, speech, transcribe,
-                                        remove-bg, upscale or upscale-video
+                                        remove-bg, upscale, upscale-video or avatar
   makemidas models [<kind>]             Models, options and credit prices; kind is
                                         image, video, audio, transcription or edit
   makemidas models <id>                 One model: options, defaults, prices
   makemidas feedback "<message>"        Send feedback (--kind bug|feature|praise|other,
                                         --generation <id>)
+
+HTML templates (exact text: OG images, quote cards, lower thirds, title cards;
+the first renders each day are free, then 1 credit an image; videos cost
+1 credit per started 5 seconds):
+  makemidas templates [<category>]      Built-in and saved templates (social, web,
+                                        promo, video, custom) and free renders left
+  makemidas template <id>               One template: sizes, video, its --set fields
+  makemidas render <id> --set f=v…      Fill a template and save the image (--video
+                                        for an animated one)
+  makemidas html <page.html|->          Render your own HTML and CSS to an image, or
+                                        with --video its CSS animations to a video
+  makemidas template save <page.html> --name <name> [--fields fields.json]
+                                        Keep a page as a template with fill-in fields
+  makemidas template update <id> [<page.html>]
+                                        Change a saved template
+  makemidas template delete <id> [--yes]
 
 Film projects (a brief → script and storyboard → frames → clips, voiceover
 and music → one film; each paid stage is approved at the credits shown):
@@ -119,6 +143,35 @@ Transcribe and edit options:
   --scale <n>             upscale: 1 (sharpen), 2 (default), 4 or 8
   -r, --resolution <r>    upscale-video: 1080P, 2K (default) or 4K
 
+Avatar options:
+  -m, --model <id>        kie/infinitetalk or kwaivgi/kling-ai-avatar (default:
+                          the first on sale; see \`makemidas models edit\`)
+  -r, --resolution <r>    480p or 720p (default: the model's smallest)
+  --direction <words>     Expression and movement, e.g. "smiles, nods once"
+  --character <id>        A saved character's portrait instead of a photo
+  The voice track (MP3, WAV, M4A, AAC or OGG, up to 5 minutes) is spoken as
+  given; make one first with \`makemidas speech\`. Billed per second of it.
+
+Template and HTML options (render, html):
+  --set <field>=<value>   Repeat per field. Text as written; images as
+                          asset:<id>, generation:<id>[/<n>], background:<id>,
+                          brand-image:<id>, or a local JPG/PNG/WebP (kept in
+                          the asset library); empty clears the field
+  --size <id>             square, portrait, story, landscape or og
+  --width, --height <px>  A custom size, 200-2048 (videos: even, up to 1920)
+  --scale 1|2             Image pixel density
+  --format <f>            png or webp; with --video, mp4 or mov (mov keeps
+                          a transparent template's alpha)
+  --brand <id|none>       render: the brand's colors, fonts and logo
+                          (default: your default brand)
+  --css <file>            html: a stylesheet; --transparent keeps unpainted
+                          areas transparent
+  --video                 Render a video; --seconds 2-15, --matte #rrggbb
+                          behind a transparent page in an MP4
+  Saved templates: --name, --description, --fields fields.json (text, color,
+  image or choice fields that fill data-var-text, data-var-src, --<id> CSS
+  variables and data-<id> attributes), --width and --height (the canvas)
+
 Compare options:
   --models <a,b,…>        2-4 different image model ids
   -a, --aspect, --ref, --max-credits, --quoted-credits as for image
@@ -147,6 +200,17 @@ Film options:
   --speech-model <id>, --voice <id|default>
   --music-model <id|none>, --music-prompt <words>
   --transition cut|fade|crossfade, --clip-audio, --brand <id|none>
+  --style film|social     social: a short vertical video written to stop the
+                          scroll (9:16, about 15 s, subtitles on by default)
+  --subtitles on|off      Burn the voiceover in as subtitles
+  --title-card, --end-card on|off|"<title>"
+                          Open or close with an animated template card
+  --lower-thirds on|off   Each speaker's name the first time they speak
+  --characters <id,…|none>
+                          Cast (up to 4 saved characters); a shot with
+                          "type": "talking" in --file has its character say
+                          the line to camera, lip-synced
+  --avatar-model <id>     The talking avatar model for talking shots
   --no-write              film new: create it without writing the storyboard
   --file <shots.json>     film update: the whole storyboard, in order
   --max-credits <n>       Charge the step's price only if it is at most n
@@ -169,6 +233,11 @@ Examples:
   makemidas compare "a red fox in snow" --models a/one,b/two --max-credits 40
   makemidas models google/gemini-omni-flash
   makemidas film new "A 20-second ad for our cold brew" --max-credits 40
+  makemidas film new "Why our mugs never chip" --style social --max-credits 30
+  makemidas avatar host.png line.mp3 -r 720p --max-credits 40
+  makemidas render quote-card --set quote="Make it simple." --set author=Ada
+  makemidas html card.html --css card.css --size og
+  makemidas html intro.html --video --seconds 6
   makemidas film approve <id> frames --quoted-credits 10 --wait
 
 Credentials: \`auth login\`, or MAKEMIDAS_API_KEY (Settings → API keys).
@@ -196,6 +265,43 @@ function editTask(command: string): EditTask {
   if (command === 'remove-bg') return 'remove-background';
   if (command === 'upscale') return 'upscale-image';
   return 'upscale-video';
+}
+
+/** `avatar <photo> <voice>`, or `avatar <voice> --character <id>`. */
+function avatarSources(
+  rest: string[],
+  character: boolean,
+  command: string
+): [string | undefined, string] {
+  if (character) {
+    if (rest.length !== 1) {
+      throw usageError(
+        `With --character, give only the voice track: \`makemidas ${command} line.mp3 --character <id>\`.`
+      );
+    }
+    return [undefined, rest[0]];
+  }
+  if (rest.length !== 2) {
+    throw usageError(
+      `Give a portrait and a voice track: \`makemidas ${command} face.png line.mp3\` (make the track with \`makemidas speech\`).`
+    );
+  }
+  return [rest[0], rest[1]];
+}
+
+/** Name, description and canvas of a saved template, from the options. */
+function savedTemplateRest(v: Parsed['values']) {
+  const width = intOption(v.width, 'width', 200, 2048);
+  const height = intOption(v.height, 'height', 200, 2048);
+  if ((width === undefined) !== (height === undefined)) {
+    throw usageError('Give --width and --height together.');
+  }
+  return {
+    ...(v.name ? { name: v.name } : {}),
+    ...(v.description !== undefined ? { description: v.description } : {}),
+    ...(width !== undefined ? { width, height } : {}),
+    ...(v.transparent ? { transparent: true } : {}),
+  };
 }
 
 async function main(argv: string[]): Promise<void> {
@@ -266,6 +372,92 @@ async function main(argv: string[]): Promise<void> {
         maxCredits(v)
       );
     }
+    case 'avatar':
+    case 'talking-avatar': {
+      const input = editInput('talking-avatar', v);
+      const [photo, voice] = avatarSources(rest, Boolean(v.character), command);
+      return commands.generate(
+        api,
+        g,
+        input,
+        photo ? [photo] : [],
+        save,
+        wait,
+        maxCredits(v),
+        { kind: 'voice', source: voice }
+      );
+    }
+    case 'templates':
+      if (rest.length > 1) throw usageError('Use `templates [<category>]`.');
+      return templates.templatesList(api, g, rest[0] ?? v.kind);
+    case 'template': {
+      const [sub, ...args] = rest;
+      const deleteOpts = { yes: v.yes, interactive: Boolean(process.stdin.isTTY) };
+      switch (sub) {
+        case 'save':
+        case 'new':
+          return templates.templateSave(
+            api,
+            g,
+            await templates.savedTemplateInput(
+              { html: args[0], css: v.css, fields: v.fields },
+              savedTemplateRest(v)
+            )
+          );
+        case 'update':
+          return templates.templateUpdate(
+            api,
+            g,
+            args[0],
+            await templates.savedTemplateInput(
+              { html: args[1], css: v.css, fields: v.fields },
+              savedTemplateRest(v)
+            )
+          );
+        case 'delete':
+          return templates.templateDelete(api, g, args[0], deleteOpts);
+        case 'list':
+        case undefined:
+          return templates.templatesList(api, g, args[0]);
+        default:
+          return templates.templateShow(api, g, sub);
+      }
+    }
+    case 'render': {
+      if (rest.length !== 1) {
+        throw usageError('Give one template id: `makemidas render quote-card --set quote="…"`.');
+      }
+      const { values, files } = templateValues(v.set);
+      return templates.render(
+        api,
+        g,
+        {
+          input: templates.templateRender(rest[0], values, renderOptions(v), renderBrand(v.brand)),
+          files,
+          video: v.video,
+        },
+        save,
+        wait
+      );
+    }
+    case 'html': {
+      if (rest.length !== 1) {
+        throw usageError('Give one HTML file (or - for stdin): `makemidas html page.html`.');
+      }
+      if (v.set.length || v.brand) {
+        throw usageError('--set and --brand are for templates; your own page renders as written.');
+      }
+      return templates.render(
+        api,
+        g,
+        {
+          input: await templates.htmlRender(rest[0], v.css, v.transparent, renderOptions(v)),
+          video: v.video,
+        },
+        save,
+        wait
+      );
+    }
     case 'remove-bg':
     case 'upscale':
     case 'upscale-video': {
@@ -325,6 +517,19 @@ async function main(argv: string[]): Promise<void> {
     case 'characters':
       return commands.characters(api, g);
     case 'assets':
+      if (rest[0] === 'upload' || rest[0] === 'add') {
+        return templates.assetUpload(api, g, rest.slice(1), {
+          ...(v.name ? { name: v.name } : {}),
+          tags: v.tag,
+        });
+      }
+      if (rest[0] === 'delete' || rest[0] === 'rm') {
+        if (rest.length > 2) throw usageError('Delete one asset at a time.');
+        return templates.assetDelete(api, g, rest[1], {
+          yes: v.yes,
+          interactive: Boolean(process.stdin.isTTY),
+        });
+      }
       return commands.assets(api, g, {
         q: v.q ?? (rest.join(' ') || undefined),
         kind: v.kind,
@@ -366,6 +571,18 @@ async function main(argv: string[]): Promise<void> {
             source,
           });
         }
+        case 'avatar':
+        case 'talking-avatar': {
+          const [photo, voice] = avatarSources(args, Boolean(v.character), `estimate ${kind}`);
+          return commands.estimate(
+            api,
+            g,
+            editInput('talking-avatar', v),
+            photo ? [photo] : [],
+            'avatar',
+            { kind: 'voice', source: voice }
+          );
+        }
         case 'remove-bg':
         case 'upscale':
         case 'upscale-video': {
@@ -382,7 +599,7 @@ async function main(argv: string[]): Promise<void> {
         }
         default:
           throw usageError(
-            'Use `estimate <command> …` with image, video, music, sfx, speech, transcribe, remove-bg, upscale or upscale-video.'
+            'Use `estimate <command> …` with image, video, music, sfx, speech, transcribe, remove-bg, upscale, upscale-video or avatar.'
           );
       }
     }

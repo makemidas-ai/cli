@@ -111,24 +111,34 @@ export function nextHint(film: Film): string {
 
 /** A project as a few lines of text. */
 export function describeFilm(film: Film): string[] {
+  const style = film.settings?.style === 'social' ? ' · social video' : '';
   const lines = [
-    `${film.title} (${film.id}) · ${film.stage} · ${film.shots.length} shot${film.shots.length === 1 ? '' : 's'} · ${film.seconds} s`,
+    `${film.title} (${film.id}) · ${film.stage} · ${film.shots.length} shot${film.shots.length === 1 ? '' : 's'} · ${film.seconds} s${style}`,
   ];
+  if (film.titleCard) lines.push(`  ${pieceMark('title card', film.titleCard)}`);
   for (const shot of film.shots) {
+    const talking = shot.type === 'talking';
     const parts = [
       pieceMark('frame', shot.frame),
-      pieceMark('clip', shot.clip),
       ...(shot.voiceover ? [pieceMark('voice', shot.voice)] : []),
+      pieceMark(talking ? 'avatar' : 'clip', shot.clip),
     ].join('  ');
     lines.push(
-      `  ${shot.position + 1}. ${shot.duration}s  [${parts}]  ${shot.description || shot.prompt.slice(0, 80)}`
+      `  ${shot.position + 1}. ${shot.seconds ?? shot.duration}s  [${parts}]  ${talking ? '(talking) ' : ''}${shot.description || shot.prompt.slice(0, 80)}`
     );
     if (shot.error) lines.push(`     error: ${shot.error}`);
   }
+  if (film.endCard) lines.push(`  ${pieceMark('end card', film.endCard)}`);
   if (film.assembly?.status === 'failed') {
     lines.push(`  assembly failed: ${film.assembly.error ?? 'unknown error'}`);
   }
   if (film.filmUrl) lines.push(`  film: ${film.filmUrl}`);
+  if (film.subtitlesUrl) lines.push(`  subtitles: ${film.subtitlesUrl}`);
+  if (film.share) {
+    lines.push(
+      `  share link: ${film.share.status === 'live' && film.share.url ? film.share.url : film.share.status === 'pending' ? 'waiting for review' : 'refused for this render'}`
+    );
+  }
   lines.push(`Next: ${nextHint(film)}`);
   lines.push(`Web: ${film.webUrl}`);
   return lines;
@@ -208,14 +218,21 @@ function settle(film: Film, waited: boolean): void {
   }
 }
 
-/** Save the assembled film as `<dir>/film-<id>.mp4`. */
+/** Save the assembled film as `<dir>/film-<id>.mp4`, and its subtitles as `.srt`. */
 async function saveFilm(api: Api, film: Film, save: SaveOptions): Promise<string[]> {
   if (!save.out || !film.filmUrl) return [];
   const dir = resolve(save.out);
   await mkdir(dir, { recursive: true });
+  const files: string[] = [];
   const { bytes } = await api.download(film.filmUrl);
   const file = join(dir, `film-${short(film.id)}.mp4`);
-  return (await writeOutput(file, bytes, save.force)) ? [file] : [];
+  if (await writeOutput(file, bytes, save.force)) files.push(file);
+  if (film.subtitlesUrl) {
+    const srt = await api.download(film.subtitlesUrl);
+    const subtitles = join(dir, `film-${short(film.id)}.srt`);
+    if (await writeOutput(subtitles, srt.bytes, save.force)) files.push(subtitles);
+  }
+  return files;
 }
 
 const EXT: Record<string, string> = {
@@ -253,8 +270,14 @@ async function savePieces(api: Api, film: Film, save: SaveOptions): Promise<stri
   };
   const timeline = film.timeline;
   const clips = [];
-  for (const [i, clip] of timeline.clips.entries()) {
-    clips.push({ ...clip, file: await fetchTo(clip.url, `clip-${i + 1}`) });
+  for (const clip of timeline.clips) {
+    const name =
+      clip.kind === 'title_card'
+        ? 'title-card'
+        : clip.kind === 'end_card'
+          ? 'end-card'
+          : `clip-${film.shots.findIndex((shot) => shot.id === clip.shotId) + 1}`;
+    clips.push({ ...clip, file: await fetchTo(clip.url, name) });
   }
   const voiceover = [];
   for (const line of timeline.voiceover) {

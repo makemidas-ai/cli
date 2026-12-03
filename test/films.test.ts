@@ -354,3 +354,22 @@ test('without a render service the wait stops at the pieces and exits 7', async 
     (e: CliError) => e.exitCode === EXIT.NOT_READY && /download .* --pieces/.test(e.message)
   );
 });
+
+test('a project shows its social style, cards, talking shots, subtitles and share link', () => {
+  const lines = films.describeFilm(
+    film({
+      settings: { ...film().settings, style: 'social' } as Film['settings'],
+      titleCard: done,
+      endCard: null,
+      shots: [SHOT(1), SHOT(2, { type: 'talking', seconds: 3.4, clip: done })],
+      filmUrl: 'https://files.test/film.mp4',
+      subtitlesUrl: 'https://files.test/film.mp4?format=srt',
+      share: { status: 'pending', url: null },
+    })
+  );
+  assert.match(lines[0], /social video/);
+  assert.equal(lines[1], '  title card ✓');
+  assert.match(lines[3], /^ {2}2\. 3\.4s .*avatar ✓.*\(talking\) Shot 2/);
+  assert.ok(lines.includes('  subtitles: https://files.test/film.mp4?format=srt'));
+  assert.ok(lines.includes('  share link: waiting for review'));
+});

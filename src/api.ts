@@ -391,6 +391,49 @@ export interface FilmTimeline {
   howTo: string;
 }
 
+/**
+ * `GET /films/{id}/edit-kit`: a finished film on one timeline (no line
+ * overlaps the next), each voiceover's words and when each is heard, and
+ * caption groups, for cutting it again. Times are film seconds.
+ */
+export interface FilmEditKit {
+  filmId: string;
+  title: string;
+  aspectRatio: string;
+  width: number;
+  height: number;
+  seconds: number;
+  /** Each plays from its start for `seconds` at `playbackRate`; its last frame holds when the source runs out. */
+  clips: {
+    kind: 'shot' | 'title_card' | 'end_card';
+    shotId: string | null;
+    start: number;
+    seconds: number;
+    sourceSeconds: number;
+    playbackRate: number;
+    url: string;
+    talking: boolean;
+  }[];
+  voiceover: {
+    shotId: string;
+    start: number;
+    seconds: number;
+    text: string;
+    url: string;
+    words: EditWord[];
+  }[];
+  captions: { start: number; end: number; words: EditWord[] }[];
+  music: { url: string; volume: number } | null;
+  transition: string;
+  howTo: string;
+}
+
+export interface EditWord {
+  text: string;
+  start: number;
+  end: number;
+}
+
 /** `GET /films/{id}`: a film project with signed links to its pieces. */
 export interface Film {
   id: string;
@@ -1037,6 +1080,11 @@ export class Api {
 
   film(id: string) {
     return this.json<Film>(`/films/${encodeURIComponent(id)}`);
+  }
+
+  /** A finished film's edit kit; 409 until every piece is made. */
+  filmEditKit(id: string) {
+    return this.json<FilmEditKit>(`/films/${encodeURIComponent(id)}/edit-kit`);
   }
 
   /** A new project from a brief; nothing is charged. */

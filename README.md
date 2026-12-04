@@ -213,6 +213,10 @@ makemidas film approve <id> film --quoted-credits <n> --wait -o .
 # Redo one piece, or take the pieces and cut it yourself
 makemidas film redo <id> 2 clip --max-credits 40
 makemidas film download <id> --pieces -o ./cut      # clips, audio, timeline.json
+
+# Re-cut a finished film on this computer: word-by-word captions, slow push-ins
+makemidas film edit <id> -o .                        # a HyperFrames project
+cd film-<id8>-edit && npm run render                 # renders/film.mp4, free
 ```
 
 - `approve`, `write` and `redo` need `--quoted-credits <n>` (the price `film
@@ -245,6 +249,15 @@ makemidas film download <id> --pieces -o ./cut      # clips, audio, timeline.jso
   voiceover and the music with a `timeline.json` (start, duration and local
   file of each piece) for your own ffmpeg cut or an agent's. A talking clip
   already carries its line: use its sound or the voiceover, not both.
+- `film edit` writes `film-<id8>-edit/`, a [HyperFrames](https://hyperframes.heygen.com)
+  project of a finished film: the pieces under `assets/`, `kit.json` (the
+  timeline, each voiceover's words and when each is heard) and an
+  `index.html` that plays each shot with a slow push-in (a shot whose line
+  runs long plays slower and holds its last frame instead of freezing),
+  captions that pop in a few words at a time with the spoken word in gold,
+  and the music under the voice. `npm run render` makes `renders/film.mp4`
+  on your computer (Node.js 22+ and FFmpeg; nothing is charged); edit
+  `index.html`, or ask your agent, to change captions, timing or the mix.
 - The storyboard file for `film update --file` is a JSON list of shots (or
   `{ "shots": [...] }`), each with `prompt` and `duration`, and optionally
   `id` (keep a shot and its frame), `type` (`normal` or `talking`),

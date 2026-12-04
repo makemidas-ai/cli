@@ -48,7 +48,7 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 const short = (id: string) => id.slice(0, 8);
 
-function need(value: string | undefined, what: string): string {
+export function need(value: string | undefined, what: string): string {
   if (!value) throw new CliError(`Give ${what}.`, EXIT.USAGE, 'usage');
   return value;
 }

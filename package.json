@@ -1,6 +1,6 @@
 {
   "name": "@makemidas/cli",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "description": "AI image, video and audio generation CLI for AI agents (Claude Code, Cursor, Codex) and people: Nano Banana, GPT Image, Seedream, Seedance, Kling, Veo, Suno and more, plus talking avatars, HTML templates and short films, through MakeMidas.",
   "keywords": [
     "ai-image-generator",
@@ -40,7 +40,8 @@
     "makemidas": "dist/cli.js"
   },
   "files": [
-    "dist"
+    "dist",
+    "fonts"
   ],
   "engines": {
     "node": ">=20"

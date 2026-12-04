@@ -4,6 +4,8 @@ import { join, resolve } from 'node:path';
 import { createInterface } from 'node:readline/promises';
 import type {
   Api,
+  Character,
+  CharacterImageSource,
   Comparison,
   CreditActivityEntry,
   Estimate,
@@ -565,15 +567,21 @@ export async function creditActivity(
 export async function models(
   api: Api,
   g: Globals,
-  kind?: Kind
+  kind?: Kind,
+  use?: string
 ): Promise<void> {
-  const result = await api.models(kind);
+  const result = await api.models(kind, use);
   if (g.json) {
     printJson({ models: result });
     return;
   }
+  if (use && !result.length) {
+    print(`No ${kind ? `${kind} ` : ''}models listed for ${use}.`);
+    return;
+  }
   for (const model of result) {
-    print(`${headline(model)}: ${prices(model)}`);
+    const uses = model.uses?.length ? `  [${model.uses.join(', ')}]` : '';
+    print(`${headline(model)}: ${prices(model)}${uses}`);
   }
 }
 
@@ -956,12 +964,60 @@ export async function brands(api: Api, g: Globals, id?: string): Promise<void> {
   }
 }
 
+/** Real results with their model and exact prompt, to start from. */
+export async function examples(
+  api: Api,
+  g: Globals,
+  query: { query?: string; kind?: string; model?: string; limit?: number }
+): Promise<void> {
+  const list = await api.examples(query);
+  if (g.json) return printJson({ examples: list });
+  if (!list.length) {
+    return print('No examples match. Try fewer words, another kind, or no filter.');
+  }
+  for (const e of list) {
+    print(`${e.id}  ${e.kind}  ${e.model} (${e.modelLabel})`);
+    print(`  ${e.prompt.replace(/\s+/g, ' ')}`);
+    print(`  ${e.url}`);
+  }
+}
+
+function characterLine(c: Character): string {
+  return `${c.id}  ${c.name} (${c.imageCount} image${c.imageCount === 1 ? '' : 's'})${c.description ? `: ${c.description}` : ''}`;
+}
+
+/** Save a new character from a local image or a generated one. */
+export async function characterCreate(
+  api: Api,
+  g: Globals,
+  name: string,
+  source: CharacterImageSource,
+  description?: string
+): Promise<void> {
+  const character = await api.createCharacter(name, source, description);
+  if (g.json) return printJson({ character });
+  log(`Saved character ${character.name}; use it with --character ${character.id}`);
+  print(characterLine(character));
+}
+
+/** Add one image to a saved character. */
+export async function characterAdd(
+  api: Api,
+  g: Globals,
+  id: string,
+  source: CharacterImageSource
+): Promise<void> {
+  const character = await api.addCharacterImage(id, source);
+  if (g.json) return printJson({ character });
+  print(characterLine(character));
+}
+
 export async function characters(api: Api, g: Globals): Promise<void> {
   const list = await api.characters();
   if (g.json) return printJson({ characters: list });
   if (!list.length) return print('No saved characters (add one on makemidas.com/dashboard/characters).');
   for (const c of list) {
-    print(`${c.id}  ${c.name} (${c.imageCount} image${c.imageCount === 1 ? '' : 's'})${c.description ? `: ${c.description}` : ''}`);
+    print(characterLine(c));
   }
 }
 

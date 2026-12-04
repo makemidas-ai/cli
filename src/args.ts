@@ -99,6 +99,9 @@ export function parse(argv: string[]) {
         'lower-thirds': { type: 'string' },
         characters: { type: 'string' },
         'avatar-model': { type: 'string' },
+        for: { type: 'string' },
+        from: { type: 'string' },
+        image: { type: 'string' },
       },
     });
   } catch (error) {

@@ -1,5 +1,13 @@
 #!/usr/bin/env node
-import { Api, type AudioTask, type EditTask, KINDS, type Kind } from './api.ts';
+import {
+  Api,
+  type AudioTask,
+  type CharacterImageSource,
+  type EditTask,
+  KINDS,
+  type Kind,
+  MODEL_USES,
+} from './api.ts';
 import {
   audioInput,
   compareModels,
@@ -52,6 +60,13 @@ Usage:
   makemidas delete <id> [--yes]         Delete a generation and its files
   makemidas brands [<id>|default]       Saved brands, or one brand's guidelines
   makemidas characters                  Saved characters
+  makemidas characters create "<name>" <image>
+                                        Save a character from a JPG, PNG or WebP, or
+                                        --from <generationId> [--image n] for a
+                                        generated one (--description "notes")
+  makemidas characters add <id> <image> Add an image (or --from <generationId>)
+  makemidas examples [words]            Real results with their model and prompt
+                                        (--kind, -m <model>, --limit 1-20); free
   makemidas assets [--q words] [--kind image|video|audio]
                                         Search the asset library
   makemidas assets upload <file|url>…   Keep files in the asset library (--name, --tag)
@@ -66,7 +81,10 @@ Usage:
                                         video, music, sfx, speech, transcribe,
                                         remove-bg, upscale, upscale-video or avatar
   makemidas models [<kind>]             Models, options and credit prices; kind is
-                                        image, video, audio, transcription or edit
+                                        image, video, audio, transcription or edit;
+                                        --for draft|final|edit|text|references|
+                                        first-last|sound picks image and video models
+                                        by the job
   makemidas models <id>                 One model: options, defaults, prices
   makemidas frames <video|url>          Stills and a contact sheet of a clip, made
                                         here with FFmpeg; free (--count 1-16,
@@ -302,6 +320,21 @@ function avatarSources(
   return [rest[0], rest[1]];
 }
 
+/** A character image: a local file, or `--from <generationId> [--image n]`. */
+function characterSource(
+  file: string | undefined,
+  v: Parsed['values']
+): CharacterImageSource {
+  if (v.from) {
+    if (file) throw usageError('Give a file or --from, not both.');
+    const image = intOption(v.image, 'image', 1, 16) ?? 1;
+    return { generationId: v.from, index: image - 1 };
+  }
+  if (v.image !== undefined) throw usageError('--image goes with --from.');
+  if (!file) throw usageError('Give an image file or --from <generationId>.');
+  return { file };
+}
+
 /** Name, description and canvas of a saved template, from the options. */
 function savedTemplateRest(v: Parsed['values']) {
   const width = intOption(v.width, 'width', 200, 2048);
@@ -535,7 +568,44 @@ async function main(argv: string[]): Promise<void> {
     case 'brand':
       return commands.brands(api, g, rest[0]);
     case 'characters':
+    case 'character': {
+      const [sub, ...args] = rest;
+      if (sub === 'create' || sub === 'new') {
+        const [name, file] = args;
+        if (!name?.trim() || args.length > 2) {
+          throw usageError(
+            'Give a name and one image: `makemidas characters create "Mia" mia.png`, or `--from <generationId>`.'
+          );
+        }
+        return commands.characterCreate(
+          api,
+          g,
+          name,
+          characterSource(file, v),
+          v.description
+        );
+      }
+      if (sub === 'add') {
+        const [id, file] = args;
+        if (!id || args.length > 2) {
+          throw usageError(
+            'Give the character id and one image: `makemidas characters add <id> pose.png`, or `--from <generationId>`.'
+          );
+        }
+        return commands.characterAdd(api, g, id, characterSource(file, v));
+      }
+      if (sub) {
+        throw usageError('Use `characters`, `characters create` or `characters add`.');
+      }
       return commands.characters(api, g);
+    }
+    case 'examples':
+      return commands.examples(api, g, {
+        query: rest.join(' ').trim() || undefined,
+        kind: v.kind,
+        model: v.model,
+        limit: intOption(v.limit, 'limit', 1, 20),
+      });
     case 'assets':
       if (rest[0] === 'upload' || rest[0] === 'add') {
         return templates.assetUpload(api, g, rest.slice(1), {
@@ -641,7 +711,10 @@ async function main(argv: string[]): Promise<void> {
       if (kind && !isKind(kind)) {
         throw usageError(`--kind must be ${KINDS.join(', ')}.`);
       }
-      return commands.models(api, g, kind as Kind | undefined);
+      if (v.for && !(MODEL_USES as readonly string[]).includes(v.for)) {
+        throw usageError(`--for must be ${MODEL_USES.join(', ')}.`);
+      }
+      return commands.models(api, g, kind as Kind | undefined, v.for);
     }
     case 'film':
     case 'films': {

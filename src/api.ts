@@ -94,7 +94,20 @@ interface ModelBase {
   discount?: number;
   resolutions?: string[];
   defaultResolution?: string | null;
+  /** Images and videos: what the model is a good pick for (`models --for`). */
+  uses?: string[];
 }
+
+/** What `models --for` takes (server 0.7: `GET /models?use=`). */
+export const MODEL_USES = [
+  'draft',
+  'final',
+  'edit',
+  'text',
+  'references',
+  'first-last',
+  'sound',
+] as const;
 
 export type Model =
   | (ModelBase & {
@@ -537,6 +550,24 @@ export interface Character {
   imageCount: number;
 }
 
+/** Where a character's image comes from: a local file or a generated image. */
+export type CharacterImageSource =
+  | { file: string }
+  | { generationId: string; index?: number };
+
+/** A real result with the model and the exact prompt that made it. */
+export interface Example {
+  id: string;
+  kind: Kind;
+  model: string;
+  modelLabel: string;
+  prompt: string;
+  url: string;
+  posterUrl?: string;
+  lyrics?: string;
+  voice?: { name: string; style: string };
+}
+
 export interface Asset {
   id: string;
   kind: 'image' | 'video' | 'audio';
@@ -844,9 +875,21 @@ export class Api {
     return this.json<Credits>('/credits');
   }
 
-  async models(kind?: Kind): Promise<Model[]> {
-    return (await this.json<{ models: Model[] }>('/models', { query: { kind } }))
-      .models;
+  async models(kind?: Kind, use?: string): Promise<Model[]> {
+    return (
+      await this.json<{ models: Model[] }>('/models', { query: { kind, use } })
+    ).models;
+  }
+
+  /** Real results with their model and prompt; free. */
+  async examples(query: {
+    query?: string;
+    kind?: string;
+    model?: string;
+    limit?: number;
+  }): Promise<Example[]> {
+    return (await this.json<{ examples: Example[] }>('/examples', { query }))
+      .examples;
   }
 
   /** One model; ids hold a slash, which is sent encoded. */
@@ -865,6 +908,69 @@ export class Api {
 
   async characters(): Promise<Character[]> {
     return (await this.json<{ characters: Character[] }>('/characters')).characters;
+  }
+
+  /** The request body for a character image: multipart file or JSON. */
+  private async characterBody(
+    source: CharacterImageSource,
+    fields: Record<string, string>
+  ): Promise<RequestOptions> {
+    if ('generationId' in source) {
+      return {
+        method: 'POST',
+        json: {
+          ...fields,
+          generationId: source.generationId,
+          index: source.index ?? 0,
+        },
+      };
+    }
+    const type = CONTENT_TYPES[extname(source.file).toLowerCase()];
+    if (!type) {
+      throw new CliError(
+        `${source.file}: a character image is a JPG, PNG or WebP file.`,
+        EXIT.USAGE,
+        'invalid_file'
+      );
+    }
+    let bytes: Uint8Array<ArrayBuffer>;
+    try {
+      bytes = new Uint8Array(await readFile(source.file));
+    } catch {
+      throw new CliError(`Can't read ${source.file}`, EXIT.USAGE, 'invalid_file');
+    }
+    const form = new FormData();
+    for (const [key, value] of Object.entries(fields)) form.append(key, value);
+    form.append('file', new Blob([bytes], { type }), basename(source.file));
+    return { method: 'POST', form };
+  }
+
+  /** Save a new character from one image (up to 20 characters). */
+  async createCharacter(
+    name: string,
+    source: CharacterImageSource,
+    description?: string
+  ): Promise<Character> {
+    const body = await this.characterBody(source, {
+      name,
+      ...(description ? { description } : {}),
+    });
+    return (await this.json<{ character: Character }>('/characters', body))
+      .character;
+  }
+
+  /** Add one image to a character (up to 10). */
+  async addCharacterImage(
+    id: string,
+    source: CharacterImageSource
+  ): Promise<Character> {
+    const body = await this.characterBody(source, {});
+    return (
+      await this.json<{ character: Character }>(
+        `/characters/${encodeURIComponent(id)}/images`,
+        body
+      )
+    ).character;
   }
 
   /** A page of the asset library, newest first. */

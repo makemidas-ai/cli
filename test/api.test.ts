@@ -79,3 +79,92 @@ test('asks to wait on a running generation', async () => {
   await api.generation('g1', 40);
   assert.equal(calls[0].url.searchParams.get('wait'), '40');
 });
+
+const GENERATION = {
+  id: 'g1',
+  kind: 'image',
+  model: 'm',
+  status: 'done',
+  credits: 7,
+  outputs: [],
+};
+
+function keyOf(init?: RequestInit): string {
+  return (init?.headers as Record<string, string>)['Idempotency-Key'];
+}
+
+test('asks again with the same Idempotency-Key when the answer is lost', async () => {
+  let attempt = 0;
+  const { api, calls } = apiWith(() => {
+    attempt++;
+    if (attempt === 1) throw new TypeError('fetch failed');
+    if (attempt === 2) {
+      return Response.json(
+        {
+          error: {
+            code: 'idempotency_in_progress',
+            message: 'still starting',
+            retryable: true,
+          },
+        },
+        { status: 409 }
+      );
+    }
+    return Response.json(GENERATION, { status: 200 });
+  });
+  const slept: number[] = [];
+  api.sleep = async (ms) => {
+    slept.push(ms);
+  };
+  const generation = await api.generate({ kind: 'image', prompt: 'a fox' });
+  assert.equal(generation.id, 'g1');
+  assert.equal(calls.length, 3);
+  const key = keyOf(calls[0].init);
+  assert.match(key, /^[0-9a-f-]{36}$/);
+  assert.ok(calls.every((c) => keyOf(c.init) === key));
+  assert.deepEqual(slept, [2000, 5000]);
+});
+
+test('sends a new key for each generation', async () => {
+  const { api, calls } = apiWith(() => Response.json(GENERATION, { status: 201 }));
+  await api.generate({ kind: 'image', prompt: 'a' });
+  await api.generate({ kind: 'image', prompt: 'b' });
+  assert.notEqual(keyOf(calls[0].init), keyOf(calls[1].init));
+});
+
+test('does not ask again after an input or credit error', async () => {
+  const { api, calls } = apiWith(() =>
+    Response.json(
+      { error: { code: 'insufficient_credits', message: 'no credits' } },
+      { status: 402 }
+    )
+  );
+  api.sleep = async () => {};
+  await assert.rejects(
+    api.generate({ kind: 'image', prompt: 'a fox' }),
+    (error: CliError) => error.exitCode === EXIT.CREDITS
+  );
+  assert.equal(calls.length, 1);
+});
+
+test('gives up with exit 6 after the last retry', async () => {
+  const { api, calls } = apiWith(() => {
+    throw new TypeError('fetch failed');
+  });
+  api.sleep = async () => {};
+  await assert.rejects(
+    api.generate({ kind: 'image', prompt: 'a fox' }),
+    (error: CliError) => error.exitCode === EXIT.NETWORK
+  );
+  assert.equal(calls.length, 4);
+});
+
+test('reads the credit history', async () => {
+  const { api, calls } = apiWith(() =>
+    Response.json({ entries: [], nextBefore: null })
+  );
+  await api.creditActivity({ limit: 5, before: 'c1' });
+  assert.equal(calls[0].url.pathname, '/api/v1/credits/activity');
+  assert.equal(calls[0].url.searchParams.get('limit'), '5');
+  assert.equal(calls[0].url.searchParams.get('before'), 'c1');
+});

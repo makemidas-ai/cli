@@ -53,11 +53,12 @@ makemidas film new "a 15-second social video for our mugs" --style social --max-
 | `list [--limit n] [--before t]` | Recent generations |
 | `delete <id> [--yes]` | Delete a finished or failed generation and its files (no refund) |
 | `credits` | Balance, plan, expiring credits |
+| `credits activity [--generation <id>] [--limit n] [--before t]` | Grants, charges and refunds, newest first; with `--generation`, what one generation charged and refunded |
 | `credits buy` (or `credits link`) | Links to buy a plan or credit pack, with prices; opens nothing |
 | `models [image\|video\|audio\|transcription\|edit]` | Model ids, options and credit prices |
 | `models <id>` | One model: options, defaults, voices, prices and an example request |
 | `estimate <command> "<prompt>"\|<file>` | Price a request without charging; `<command>` is `image`, `video`, `music`, `sfx`, `speech`, `transcribe`, `remove-bg`, `upscale`, `upscale-video` or `avatar`, with that command's options |
-| `feedback "<message>" [--kind bug\|feature\|praise\|other] [--generation <id>]` | Send feedback to the MakeMidas team |
+| `feedback "<message>" [--kind bug\|quality\|feature\|praise\|other] [--generation <id>]` | Send feedback to the MakeMidas team (`quality`: a result clearly short of the request) |
 
 Common options: `--model`, `--aspect`, `--resolution`, `--count`, `--ref`
 (file or URL, repeatable), `--style`, `--enhance`, `--duration`, `--audio`,
@@ -105,6 +106,13 @@ Exit codes: 0 ok, 2 bad input (including `delete` without `--yes` when
 stdin is not a terminal), 3 not signed in, 4 not enough credits, a plan
 limit or busy (also over `--max-credits`), 5 generation failed (credits
 refunded), 6 network or server error, 7 still rendering.
+
+Every generating request carries an `Idempotency-Key`. When its answer is
+lost (a dropped connection, a server error), the CLI asks again with the
+same key after 2, 5 and 10 seconds; MakeMidas answers the generation the
+first attempt started, so nothing is made or charged twice. Exit 6 after
+that means it still had no answer: look for the generation with
+`makemidas list` before running the command again.
 
 ## Talking avatars
 

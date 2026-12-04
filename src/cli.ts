@@ -20,6 +20,7 @@ import {
   usageError,
 } from './args.ts';
 import * as commands from './commands.ts';
+import { filmEdit } from './film-edit.ts';
 import * as films from './films.ts';
 import * as templates from './templates.ts';
 import { resolveBaseUrl, VERSION } from './config.ts';
@@ -101,6 +102,9 @@ and music → one film; each paid stage is approved at the credits shown):
   makemidas film download <id> [--pieces]
                                         The film, or every clip, voiceover and the
                                         music with timeline.json to cut it yourself
+  makemidas film edit <id>              A HyperFrames project of the finished film
+                                        (word-by-word captions, slow push-ins) to
+                                        render and edit on this computer, free
   makemidas film delete <id> [--yes]    Delete the project (its generations stay)
 
 Generation options (image, video, estimate):
@@ -673,6 +677,13 @@ async function main(argv: string[]): Promise<void> {
           return films.filmAssemble(api, g, id, save, filmWait);
         case 'download':
           return films.filmDownload(api, g, id, save, { pieces: v.pieces });
+        case 'edit':
+          return filmEdit(
+            api,
+            g,
+            films.need(id, 'a film id: `makemidas film edit <id>`'),
+            { ...save, out: save.out ?? '.' }
+          );
         case 'delete':
           return films.filmDelete(api, g, id, {
             yes: v.yes,
@@ -680,7 +691,7 @@ async function main(argv: string[]): Promise<void> {
           });
         default:
           throw usageError(
-            'Use `film new`, `list`, `get`, `write`, `update`, `approve`, `redo`, `resume`, `assemble`, `download` or `delete`.'
+            'Use `film new`, `list`, `get`, `write`, `update`, `approve`, `redo`, `resume`, `assemble`, `download`, `edit` or `delete`.'
           );
       }
     }

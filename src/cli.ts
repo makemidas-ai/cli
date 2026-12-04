@@ -21,6 +21,7 @@ import {
 } from './args.ts';
 import * as commands from './commands.ts';
 import { filmEdit } from './film-edit.ts';
+import { FRAME_DEFAULTS, frames } from './frames.ts';
 import * as films from './films.ts';
 import * as templates from './templates.ts';
 import { resolveBaseUrl, VERSION } from './config.ts';
@@ -67,6 +68,9 @@ Usage:
   makemidas models [<kind>]             Models, options and credit prices; kind is
                                         image, video, audio, transcription or edit
   makemidas models <id>                 One model: options, defaults, prices
+  makemidas frames <video|url>          Stills and a contact sheet of a clip, made
+                                        here with FFmpeg; free (--count 1-16,
+                                        default 6; --width 120-1920, default 480)
   makemidas feedback "<message>"        Send feedback (--kind bug|quality|feature|praise|other,
                                         --generation <id>)
 
@@ -146,7 +150,8 @@ Audio options:
 
 Transcribe and edit options:
   -m, --model <id>        transcribe: default openai/whisper-large-v2
-  --format <f>            transcribe: txt (default), srt, vtt or json
+  --format <f>            transcribe: txt (default), srt, vtt or json (json
+                          times every word with Nemotron)
   --scale <n>             upscale: 1 (sharpen), 2 (default), 4 or 8
   -r, --resolution <r>    upscale-video: 1080P, 2K (default) or 4K
 
@@ -237,6 +242,7 @@ Examples:
   makemidas video "the waves roll in" -d 5 --audio --max-credits 60
   makemidas speech "Welcome back." --voice Kore --delivery "warm and unhurried"
   makemidas transcribe interview.m4a --format srt
+  makemidas frames clip.mp4 --count 9
   makemidas compare "a red fox in snow" --models a/one,b/two --max-credits 40
   makemidas models google/gemini-omni-flash
   makemidas film new "A 20-second ad for our cold brew" --max-credits 40
@@ -379,6 +385,13 @@ async function main(argv: string[]): Promise<void> {
         maxCredits(v)
       );
     }
+    case 'frames':
+      return frames(g, sourceArg(rest, 'frames', 'video file or link'), {
+        count: intOption(v.count, 'count', 1, 16) ?? FRAME_DEFAULTS.count,
+        width: intOption(v.width, 'width', 120, 1920) ?? FRAME_DEFAULTS.width,
+        out: v.out,
+        force: v.force,
+      });
     case 'avatar':
     case 'talking-avatar': {
       const input = editInput('talking-avatar', v);

@@ -56,6 +56,9 @@ Usage:
   makemidas assets upload <file|url>…   Keep files in the asset library (--name, --tag)
   makemidas assets delete <id> [--yes]  Remove a file from the library
   makemidas credits                     Credit balance and plan
+  makemidas credits activity            Grants, charges and refunds, newest first
+                                        (--generation <id> for one generation's,
+                                        --limit, --before)
   makemidas credits buy                 Links and prices for plans and credit packs
   makemidas estimate <command> "<prompt>|<file>"
                                         Price a request without charging: image,
@@ -64,7 +67,7 @@ Usage:
   makemidas models [<kind>]             Models, options and credit prices; kind is
                                         image, video, audio, transcription or edit
   makemidas models <id>                 One model: options, defaults, prices
-  makemidas feedback "<message>"        Send feedback (--kind bug|feature|praise|other,
+  makemidas feedback "<message>"        Send feedback (--kind bug|quality|feature|praise|other,
                                         --generation <id>)
 
 HTML templates (exact text: OG images, quote cards, lower thirds, title cards;
@@ -543,7 +546,16 @@ async function main(argv: string[]): Promise<void> {
       const [sub] = rest;
       if (!sub) return commands.credits(api, g);
       if (sub === 'buy' || sub === 'link') return commands.creditsLink(api, g);
-      throw usageError('Use `credits` or `credits buy`.');
+      if (sub === 'activity' || sub === 'history') {
+        return commands.creditActivity(api, g, {
+          limit:
+            intOption(v.limit === '20' ? undefined : v.limit, 'limit', 1, 100) ??
+            20,
+          ...(v.before ? { before: v.before } : {}),
+          ...(v.generation ? { generationId: v.generation } : {}),
+        });
+      }
+      throw usageError('Use `credits`, `credits activity` or `credits buy`.');
     }
     case 'estimate': {
       const [kind, ...args] = rest;

@@ -454,12 +454,12 @@ export function compareOptions(v: Values): void {
   );
 }
 
-const FEEDBACK_KINDS = ['bug', 'feature', 'praise', 'other'] as const;
+const FEEDBACK_KINDS = ['bug', 'quality', 'feature', 'praise', 'other'] as const;
 
 export function feedbackKind(value: string | undefined): (typeof FEEDBACK_KINDS)[number] {
   const kind = value ?? 'other';
   if (!(FEEDBACK_KINDS as readonly string[]).includes(kind)) {
-    throw usageError('--kind must be bug, feature, praise or other.');
+    throw usageError('--kind must be bug, quality, feature, praise or other.');
   }
   return kind as (typeof FEEDBACK_KINDS)[number];
 }

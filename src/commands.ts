@@ -5,6 +5,7 @@ import { createInterface } from 'node:readline/promises';
 import type {
   Api,
   Comparison,
+  CreditActivityEntry,
   Estimate,
   FeedbackInput,
   Generation,
@@ -500,6 +501,64 @@ export async function credits(api: Api, g: Globals): Promise<void> {
   }
   for (const item of result.expiring.slice(0, 3)) {
     print(`  ${item.amount} expire ${item.expiresAt.slice(0, 10)}`);
+  }
+}
+
+/** How many pages `credits activity --generation` looks through. */
+const ACTIVITY_SCAN_PAGES = 5;
+
+/**
+ * The credit history, newest first: grants, charges and refunds. With
+ * `generationId`, only what that generation charged and refunded.
+ */
+export async function creditActivity(
+  api: Api,
+  g: Globals,
+  opts: { limit: number; before?: string; generationId?: string }
+): Promise<void> {
+  let entries: CreditActivityEntry[];
+  let nextBefore: string | null;
+  if (opts.generationId) {
+    entries = [];
+    nextBefore = opts.before ?? null;
+    for (let page = 0; page < ACTIVITY_SCAN_PAGES; page++) {
+      const result = await api.creditActivity({
+        limit: 100,
+        ...(nextBefore ? { before: nextBefore } : {}),
+      });
+      entries.push(
+        ...result.entries.filter((e) => e.generationId === opts.generationId)
+      );
+      nextBefore = result.nextBefore;
+      if (!nextBefore) break;
+    }
+  } else {
+    ({ entries, nextBefore } = await api.creditActivity({
+      limit: opts.limit,
+      ...(opts.before ? { before: opts.before } : {}),
+    }));
+  }
+  if (g.json) {
+    printJson({ entries, nextBefore });
+    return;
+  }
+  if (!entries.length) {
+    print(
+      opts.generationId
+        ? `No charges or refunds found for ${opts.generationId}.`
+        : 'No credit activity yet.'
+    );
+    return;
+  }
+  for (const e of entries) {
+    const credits = e.credits > 0 ? `+${e.credits}` : String(e.credits);
+    const what = [e.source, e.model, e.generationId].filter(Boolean).join('  ');
+    print(
+      `${e.at.slice(0, 16).replace('T', ' ')}  ${e.type.padEnd(6)}  ${credits.padStart(6)}  ${what}`
+    );
+  }
+  if (nextBefore && !opts.generationId) {
+    print(`Older: makemidas credits activity --before ${nextBefore}`);
   }
 }
 

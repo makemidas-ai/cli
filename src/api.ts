@@ -1,8 +1,10 @@
+import { randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { basename, extname } from 'node:path';
 import { accessToken, envCredential } from './auth.ts';
 import { USER_AGENT } from './config.ts';
 import { CliError, EXIT, type ErrorDetails, exitCodeFor } from './errors.ts';
+import { log } from './output.ts';
 
 /** Calls to MakeMidas's /api/v1 with the stored token or an API key. */
 
@@ -49,6 +51,25 @@ export interface Generation {
   error?: string;
   createdAt: string;
   webUrl: string;
+}
+
+/** One line of the credit history (GET /credits/activity). */
+export interface CreditActivityEntry {
+  id: string;
+  at: string;
+  type: 'grant' | 'charge' | 'refund';
+  /** Positive for grants and refunds, negative for charges. */
+  credits: number;
+  source: string;
+  generationId?: string;
+  model?: string;
+  expiresAt?: string;
+  revokedAt?: string;
+}
+
+export interface CreditActivity {
+  entries: CreditActivityEntry[];
+  nextBefore: string | null;
 }
 
 export interface Credits {
@@ -252,7 +273,7 @@ export interface Comparison {
 }
 
 export interface FeedbackInput {
-  kind: 'bug' | 'feature' | 'praise' | 'other';
+  kind: 'bug' | 'quality' | 'feature' | 'praise' | 'other';
   message: string;
   generationId?: string;
 }
@@ -704,10 +725,28 @@ const MEDIA_UPLOADS: Record<
 
 const isUrl = (source: string) => /^https?:\/\//i.test(source);
 
+/** Waits before asking again for a generation whose answer was lost. */
+export const GENERATE_RETRY_MS = [2000, 5000, 10000];
+
+/**
+ * Errors after which the same request, with the same Idempotency-Key, can
+ * be sent again without a second charge: no answer, a server error, or the
+ * first attempt still starting.
+ */
+function retriesSafely(error: unknown): boolean {
+  return (
+    error instanceof CliError &&
+    (error.exitCode === EXIT.NETWORK || error.code === 'idempotency_in_progress')
+  );
+}
+
 export class Api {
   readonly baseUrl: string;
   /** Overridable in tests. */
   fetchImpl: typeof fetch = (...args) => fetch(...args);
+  /** Overridable in tests. */
+  sleep: (ms: number) => Promise<void> = (ms) =>
+    new Promise((resolve) => setTimeout(resolve, ms));
 
   constructor(baseUrl: string) {
     this.baseUrl = baseUrl;
@@ -921,11 +960,38 @@ export class Api {
     });
   }
 
-  generate(input: GenerationInput) {
-    return this.json<Generation>('/generations', {
-      method: 'POST',
-      json: input,
-    });
+  /**
+   * Start a generation. Every attempt sends the same Idempotency-Key, so
+   * when the answer is lost (a dropped connection, a server error) asking
+   * again answers the generation the first attempt started instead of
+   * starting, and charging for, another.
+   */
+  async generate(input: GenerationInput, key: string = randomUUID()) {
+    for (let attempt = 0; ; attempt++) {
+      try {
+        return await this.json<Generation>('/generations', {
+          method: 'POST',
+          json: input,
+          headers: { 'Idempotency-Key': key },
+        });
+      } catch (error) {
+        if (!retriesSafely(error)) throw error;
+        const delay = GENERATE_RETRY_MS[attempt];
+        if (delay === undefined) {
+          const last = error as CliError;
+          throw new CliError(
+            `${last.message}. It may have started anyway: look for it with \`makemidas list\` before running this again.`,
+            last.exitCode,
+            last.code,
+            last.details
+          );
+        }
+        log(
+          `No answer yet (${(error as CliError).message}); asking again in ${delay / 1000} s with the same request key, so nothing is charged twice…`
+        );
+        await this.sleep(delay);
+      }
+    }
   }
 
   /** Price a request without charging or creating anything. */
@@ -963,6 +1029,11 @@ export class Api {
       method: 'POST',
       json: input,
     });
+  }
+
+  /** Grants, charges and refunds, newest first. */
+  creditActivity(query: { before?: string; limit?: number }) {
+    return this.json<CreditActivity>('/credits/activity', { query });
   }
 
   purchaseLink() {

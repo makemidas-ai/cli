@@ -36,7 +36,7 @@ makemidas film new "a 15-second social video for our mugs" --style social --max-
 | `music "<prompt>"` | Generate a song or track (`--lyrics`, `--title`, `--instrumental`, `--duration`) |
 | `sfx "<prompt>"` | Generate a sound effect (`--loop`, `--bpm`; the model sets the length) |
 | `speech "<text>"` (alias `voiceover`) | Turn text into a voiceover (`--voice`; `--delivery` on Gemini TTS, `--speed`/`--stability` on ElevenLabs) |
-| `transcribe <file\|url\|fileId>` | Upload audio or video, transcribe it and save the transcript (`--format txt\|srt\|vtt\|json`, `--title`) |
+| `transcribe <file\|url\|fileId>` | Upload audio or video, transcribe it and save the transcript (`--format txt\|srt\|vtt\|json`, `--title`); with Nemotron the JSON also times every word (`words: [{ word, start, end, speaker? }]`) |
 | `remove-bg <image>` | Remove the background; saves a transparent WebP |
 | `upscale <image> [--scale 1\|2\|4\|8]` | Upscale an image (1 sharpens at the same size; default 2) |
 | `upscale-video <video> [--resolution 1080P\|2K\|4K]` | Upscale an MP4 or MOV clip of up to 60 s (default 2K) |
@@ -58,6 +58,7 @@ makemidas film new "a 15-second social video for our mugs" --style social --max-
 | `models [image\|video\|audio\|transcription\|edit]` | Model ids, options and credit prices |
 | `models <id>` | One model: options, defaults, voices, prices and an example request |
 | `estimate <command> "<prompt>"\|<file>` | Price a request without charging; `<command>` is `image`, `video`, `music`, `sfx`, `speech`, `transcribe`, `remove-bg`, `upscale`, `upscale-video` or `avatar`, with that command's options |
+| `frames <video\|url> [--count 1-16] [--width 120-1920]` | Stills evenly spread over a clip and one contact sheet (`<name>-frames/sheet.jpg`), made on your computer with FFmpeg; free, nothing is sent |
 | `feedback "<message>" [--kind bug\|quality\|feature\|praise\|other] [--generation <id>]` | Send feedback to the MakeMidas team (`quality`: a result clearly short of the request) |
 
 Common options: `--model`, `--aspect`, `--resolution`, `--count`, `--ref`

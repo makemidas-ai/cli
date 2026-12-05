@@ -94,6 +94,13 @@ export function parse(argv: string[]) {
         fields: { type: 'string' },
         tag: { type: 'string', multiple: true, default: [] },
         keep: { type: 'boolean', default: false },
+        transcript: { type: 'string' },
+        list: { type: 'boolean', default: false },
+        remove: { type: 'string' },
+        fillers: { type: 'boolean', default: false },
+        gaps: { type: 'string' },
+        'max-words': { type: 'string' },
+        'no-render': { type: 'boolean', default: false },
         subtitles: { type: 'string' },
         'title-card': { type: 'string' },
         'end-card': { type: 'string' },
@@ -313,6 +320,16 @@ export function sourceArg(rest: string[], command: string, what: string): string
     throw usageError(`Give one ${what}: \`makemidas ${command} <file-or-url>\`.`);
   }
   return rest[0];
+}
+
+/** `--transcript` for captions and cut: the JSON transcribe saves. */
+export function transcriptArg(value: string | undefined, command: string): string {
+  if (!value) {
+    throw usageError(
+      `\`${command}\` needs the recording's transcript: \`makemidas transcribe <file> -m nvidia/nemotron-3.5-transcribe --format json\` (every word timed), then --transcript <file>.json.`
+    );
+  }
+  return value;
 }
 
 /** A `makemidas transcribe` request, without the fileId the upload returns. */

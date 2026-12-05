@@ -61,6 +61,8 @@ makemidas film new "a 15-second social video for our mugs" --style social --max-
 | `models [image\|video\|audio\|transcription\|edit] [--for <use>]` | Model ids, options and credit prices; `--for draft\|final\|edit\|text\|references\|first-last\|sound` lists the image and video models good for that job |
 | `models <id>` | One model: options, defaults, voices, prices and an example request |
 | `estimate <command> "<prompt>"\|<file>` | Price a request without charging; `<command>` is `image`, `video`, `music`, `sfx`, `speech`, `transcribe`, `remove-bg`, `upscale`, `upscale-video` or `avatar`, with that command's options |
+| `captions <video> --transcript <t.json> [--max-words n] [--no-render]` | Word-by-word captions burned into a video on your computer (HyperFrames and FFmpeg), the spoken word lit; free ([below](#captions-and-cuts-on-your-computer)) |
+| `cut <video\|audio> --transcript <t.json> --list \| --remove 3,12-18 \| --fillers \| --gaps <s>` | Cut a recording on its words with FFmpeg and write the cut's transcript; free |
 | `frames <video\|url> [--count 1-16] [--width 120-1920]` | Stills evenly spread over a clip and one contact sheet (`<name>-frames/sheet.jpg`), made on your computer with FFmpeg; free, nothing is sent |
 | `feedback "<message>" [--kind bug\|quality\|feature\|praise\|other] [--generation <id>]` | Send feedback to the MakeMidas team (`quality`: a result clearly short of the request) |
 
@@ -120,6 +122,33 @@ seconds; MakeMidas answers what the first attempt made, so nothing is made
 or charged twice. Exit 6 after that means it still had no answer: look for
 it with `makemidas list` (or `makemidas film get <id>`) before running the
 command again.
+
+## Captions and cuts on your computer
+
+`captions` and `cut` work on a local file with its transcript, and send
+nothing to MakeMidas. The transcript is the JSON `transcribe` saves; with
+Nemotron (`-m nvidia/nemotron-3.5-transcribe --format json`) every word has
+its own time. A Whisper transcript (the default model) has sentence times
+only, so word times are estimated.
+
+```bash
+makemidas transcribe talk.mp4 -m nvidia/nemotron-3.5-transcribe --format json  # talk.json (paid)
+makemidas cut talk.mp4 --transcript talk.json --list   # numbered words
+makemidas cut talk.mp4 --transcript talk.json --remove 41-58 --fillers --gaps 0.4
+makemidas captions talk-cut.mp4 --transcript talk-cut.json
+```
+
+- `cut` drops words by number (`--remove`), filler words (`--fillers`: um,
+  uh, 嗯, 呃 …) and shortens pauses to at most `--gaps` seconds. It writes
+  `<name>-cut.mp4` (or `.m4a` for audio) and `<name>-cut.json`, the
+  transcript with the kept words at their new times.
+- `captions` makes `<name>-captions/`, a HyperFrames project of the captions
+  layer, renders it and lays it over the video into `<name>-captions.mp4`; the
+  picture and sound are otherwise untouched. A few words show at a time and
+  the spoken one lights up gold; `--max-words` sets how many. Edit the look in
+  the project's `index.html` and run `npm run render` there to make it again.
+  Needs Node.js 22+ and FFmpeg; the first render downloads a headless Chrome,
+  and rendering takes a few seconds per second of video.
 
 ## Talking avatars
 

@@ -1224,6 +1224,26 @@ export class Api {
     return saved;
   }
 
+  /**
+   * Keep one finished output of your own generation in the asset library:
+   * copied on MakeMidas, nothing is uploaded or charged.
+   */
+  keepGeneration(
+    generationId: string,
+    index: number,
+    opts: { name?: string; tags?: string[] } = {}
+  ): Promise<{ asset: Asset; deduped: boolean; usage: AssetUsage }> {
+    return this.json('/assets', {
+      method: 'POST',
+      json: {
+        generationId,
+        index,
+        ...(opts.name ? { name: opts.name } : {}),
+        ...(opts.tags?.length ? { tags: opts.tags } : {}),
+      },
+    });
+  }
+
   async deleteAsset(id: string): Promise<void> {
     await this.request(`/assets/${encodeURIComponent(id)}`, { method: 'DELETE' });
   }

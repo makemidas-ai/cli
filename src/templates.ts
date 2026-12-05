@@ -7,6 +7,7 @@ import {
   type WaitOptions,
   askYesNo,
   report,
+  keepOutputs,
   saveOutputs,
   waitFor,
 } from './commands.ts';
@@ -151,6 +152,7 @@ export async function render(
     generation = await waitFor(api, generation, wait.timeoutMin);
   }
   const files = await saveOutputs(api, generation, save);
+  const kept = save.keep ? await keepOutputs(api, generation, save) : undefined;
   if (!g.json && result.quota) {
     log(
       result.credits
@@ -158,7 +160,7 @@ export async function render(
         : `Free: ${result.quota.freeLeft} of ${result.quota.freePerDay} free renders left today.`
     );
   }
-  report(g, generation, files);
+  report(g, generation, files, undefined, kept);
 }
 
 /** `makemidas render <templateId> --set …`. */
@@ -338,6 +340,78 @@ export async function assetUpload(
   }
   if (g.json) printJson({ assets: saved.map((s) => ({ ...s.asset, deduped: s.deduped })) });
   else log('Use one with --ref asset:<id>, or in a template with --set <field>=asset:<id>.');
+}
+
+/**
+ * `assets keep <id>[/<n>]…`: keep finished outputs of your generations in
+ * the library (every finished output of a generation without `/<n>`; `n`
+ * counts from 1 like the saved file names).
+ */
+export async function assetKeep(
+  api: Api,
+  g: Globals,
+  refs: string[],
+  opts: { name?: string; tags: string[] }
+): Promise<void> {
+  if (!refs.length) {
+    throw new CliError(
+      'Give one or more generation ids: `makemidas assets keep <id>[/<n>]`.',
+      EXIT.USAGE,
+      'usage'
+    );
+  }
+  const picks: { id: string; index: number }[] = [];
+  for (const ref of refs) {
+    const match = /^(?:generation:)?([^/\s]+?)(?:[/.](\d+))?$/.exec(ref);
+    if (!match) {
+      throw new CliError(`Not a generation id: ${ref}`, EXIT.USAGE, 'usage');
+    }
+    const [, id, n] = match;
+    if (n !== undefined) {
+      if (Number(n) < 1) {
+        throw new CliError(`Outputs count from 1: ${ref}`, EXIT.USAGE, 'usage');
+      }
+      picks.push({ id, index: Number(n) - 1 });
+      continue;
+    }
+    const generation = await api.generation(id);
+    const done = generation.outputs.flatMap((output, index) =>
+      output.status === 'done' ? [{ id, index }] : []
+    );
+    if (!done.length) {
+      throw new CliError(
+        `${id} has no finished output to keep (${generation.status}).`,
+        EXIT.NOT_READY,
+        'not_ready'
+      );
+    }
+    picks.push(...done);
+  }
+  if (opts.name && picks.length > 1) {
+    throw new CliError('--name goes with one output.', EXIT.USAGE, 'usage');
+  }
+  const saved = [];
+  for (const pick of picks) {
+    const result = await api.keepGeneration(pick.id, pick.index, opts);
+    saved.push({ ...pick, ...result });
+    if (!g.json) {
+      print(
+        `${result.asset.id}  ${result.asset.kind.padEnd(5)}  ${formatBytes(result.asset.size).padStart(8)}  ${result.asset.name}${result.deduped ? '  (already kept)' : ''}`
+      );
+    }
+  }
+  if (g.json) {
+    printJson({
+      assets: saved.map((s) => ({
+        ...s.asset,
+        deduped: s.deduped,
+        generationId: s.id,
+        index: s.index,
+      })),
+    });
+  } else {
+    log('Use one with --ref asset:<id>, or in a template with --set <field>=asset:<id>.');
+  }
 }
 
 export async function assetDelete(

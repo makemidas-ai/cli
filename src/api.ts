@@ -1072,12 +1072,23 @@ export class Api {
    * again answers the generation the first attempt started instead of
    * starting, and charging for, another.
    */
-  async generate(input: GenerationInput, key: string = randomUUID()) {
+  /**
+   * POST a request that spends credits with an Idempotency-Key, and send it
+   * again with the same key when the answer is lost, so the server answers
+   * what the first one made instead of charging twice. `lookup` says where
+   * to look when every try failed.
+   */
+  private async postOnce<T>(
+    path: string,
+    json: unknown,
+    key: string,
+    lookup: string
+  ): Promise<T> {
     for (let attempt = 0; ; attempt++) {
       try {
-        return await this.json<Generation>('/generations', {
+        return await this.json<T>(path, {
           method: 'POST',
-          json: input,
+          json,
           headers: { 'Idempotency-Key': key },
         });
       } catch (error) {
@@ -1086,7 +1097,7 @@ export class Api {
         if (delay === undefined) {
           const last = error as CliError;
           throw new CliError(
-            `${last.message}. It may have started anyway: look for it with \`makemidas list\` before running this again.`,
+            `${last.message}. It may have started anyway: ${lookup} before running this again.`,
             last.exitCode,
             last.code,
             last.details
@@ -1098,6 +1109,15 @@ export class Api {
         await this.sleep(delay);
       }
     }
+  }
+
+  generate(input: GenerationInput, key: string = randomUUID()) {
+    return this.postOnce<Generation>(
+      '/generations',
+      input,
+      key,
+      'look for it with `makemidas list`'
+    );
   }
 
   /** Price a request without charging or creating anything. */
@@ -1115,11 +1135,13 @@ export class Api {
   }
 
   /** Run one prompt on 2-4 image models at once. */
-  compare(input: CompareInput) {
-    return this.json<Comparison>('/generations/compare', {
-      method: 'POST',
-      json: input,
-    });
+  compare(input: CompareInput, key: string = randomUUID()) {
+    return this.postOnce<Comparison>(
+      '/generations/compare',
+      input,
+      key,
+      'look for them with `makemidas list`'
+    );
   }
 
   /** Delete a finished or failed generation and its files. */
@@ -1242,11 +1264,13 @@ export class Api {
   }
 
   /** A video; it answers while rendering, so read the generation until done. */
-  videoRender(input: RenderInput) {
-    return this.json<RenderResult>('/video-renders', {
-      method: 'POST',
-      json: input,
-    });
+  videoRender(input: RenderInput, key: string = randomUUID()) {
+    return this.postOnce<RenderResult>(
+      '/video-renders',
+      input,
+      key,
+      'look for it with `makemidas list`'
+    );
   }
 
   // ---------------------------------------------------------------- films
@@ -1302,17 +1326,30 @@ export class Api {
     });
   }
 
-  approveFilm(id: string, input: { stage: 'frames' | 'film'; quotedCredits: number }) {
-    return this.json<Film>(`/films/${encodeURIComponent(id)}/approve`, {
-      method: 'POST',
-      json: input,
-    });
+  approveFilm(
+    id: string,
+    input: { stage: 'frames' | 'film'; quotedCredits: number },
+    key: string = randomUUID()
+  ) {
+    return this.postOnce<Film>(
+      `/films/${encodeURIComponent(id)}/approve`,
+      input,
+      key,
+      `check it with \`makemidas film get ${id}\``
+    );
   }
 
-  redoShot(id: string, shotId: string, input: { part: FilmPart; quotedCredits: number }) {
-    return this.json<Film>(
+  redoShot(
+    id: string,
+    shotId: string,
+    input: { part: FilmPart; quotedCredits: number },
+    key: string = randomUUID()
+  ) {
+    return this.postOnce<Film>(
       `/films/${encodeURIComponent(id)}/shots/${encodeURIComponent(shotId)}/redo`,
-      { method: 'POST', json: input }
+      input,
+      key,
+      `check it with \`makemidas film get ${id}\``
     );
   }
 

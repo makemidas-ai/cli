@@ -10,6 +10,7 @@ import {
 } from './api.ts';
 import {
   audioInput,
+  captionPosition,
   compareModels,
   compareOptions,
   editInput,
@@ -95,6 +96,7 @@ Usage:
   makemidas captions <video> --transcript <t.json>
                                         Burn word-by-word captions in, made here with
                                         HyperFrames and FFmpeg; free (--max-words,
+                                        --position auto|bottom|middle|top,
                                         --no-render keeps the project only)
   makemidas cut <video|audio> --transcript <t.json>
                                         Cut on words, here with FFmpeg; free:
@@ -450,6 +452,7 @@ async function main(argv: string[]): Promise<void> {
       return captions(g, sourceArg(rest, 'captions', 'video file'), {
         transcript: transcriptArg(v.transcript, 'captions'),
         maxWords: intOption(v['max-words'], 'max-words', 1, 8),
+        position: captionPosition(v.position),
         render: !v['no-render'],
         out: v.out,
         force: v.force,

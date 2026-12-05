@@ -125,6 +125,57 @@ test('asks again with the same Idempotency-Key when the answer is lost', async (
   assert.deepEqual(slept, [2000, 5000]);
 });
 
+test('comparisons, template videos and film steps send a key and ask again safely', async () => {
+  let attempt = 0;
+  const { api, calls } = apiWith((url) => {
+    attempt++;
+    if (attempt % 2 === 1) throw new TypeError('fetch failed');
+    if (url.pathname.endsWith('/compare')) {
+      return Response.json({ credits: 14, quotedCredits: 14, generations: [], failed: [] });
+    }
+    if (url.pathname.endsWith('/video-renders')) {
+      return Response.json({ generation: GENERATION, credits: 1 });
+    }
+    return Response.json({ id: 'f1' });
+  });
+  api.sleep = async () => {};
+  await api.compare({ prompt: 'a fox', models: ['a/b', 'c/d'] });
+  await api.videoRender({ templateId: 'quote-card' } as never);
+  await api.approveFilm('f1', { stage: 'film', quotedCredits: 40 });
+  await api.redoShot('f1', 's1', { part: 'clip', quotedCredits: 12 });
+  assert.equal(calls.length, 8);
+  for (let i = 0; i < calls.length; i += 2) {
+    const key = keyOf(calls[i].init);
+    assert.match(key, /^[0-9a-f-]{36}$/);
+    assert.equal(keyOf(calls[i + 1].init), key);
+    if (i > 0) assert.notEqual(key, keyOf(calls[i - 1].init));
+  }
+  assert.deepEqual(
+    calls.filter((_, i) => i % 2 === 1).map((c) => c.url.pathname),
+    [
+      '/api/v1/generations/compare',
+      '/api/v1/video-renders',
+      '/api/v1/films/f1/approve',
+      '/api/v1/films/f1/shots/s1/redo',
+    ]
+  );
+});
+
+test('a film step that never answers says where to check', async () => {
+  const { api } = apiWith(() => {
+    throw new TypeError('fetch failed');
+  });
+  api.sleep = async () => {};
+  await assert.rejects(
+    api.approveFilm('f1', { stage: 'film', quotedCredits: 40 }),
+    (error: CliError) => {
+      assert.equal(error.exitCode, EXIT.NETWORK);
+      assert.match(error.message, /makemidas film get f1/);
+      return true;
+    }
+  );
+});
+
 test('sends a new key for each generation', async () => {
   const { api, calls } = apiWith(() => Response.json(GENERATION, { status: 201 }));
   await api.generate({ kind: 'image', prompt: 'a' });

@@ -110,12 +110,14 @@ stdin is not a terminal), 3 not signed in, 4 not enough credits, a plan
 limit or busy (also over `--max-credits`), 5 generation failed (credits
 refunded), 6 network or server error, 7 still rendering.
 
-Every generating request carries an `Idempotency-Key`. When its answer is
-lost (a dropped connection, a server error), the CLI asks again with the
-same key after 2, 5 and 10 seconds; MakeMidas answers the generation the
-first attempt started, so nothing is made or charged twice. Exit 6 after
-that means it still had no answer: look for the generation with
-`makemidas list` before running the command again.
+Every request that spends credits carries an `Idempotency-Key`: generating,
+`compare`, template videos (`render --video`, `html --video`) and film
+`approve` and `redo`. When its answer is lost (a dropped connection, a
+server error), the CLI asks again with the same key after 2, 5 and 10
+seconds; MakeMidas answers what the first attempt made, so nothing is made
+or charged twice. Exit 6 after that means it still had no answer: look for
+it with `makemidas list` (or `makemidas film get <id>`) before running the
+command again.
 
 ## Talking avatars
 

@@ -182,4 +182,4 @@ export async function cut(g: Globals, source: string, opts: CutOptions): Promise
 }
 
 const ESTIMATED =
-  'This transcript has no word timings, so they are estimated from its segments and a cut may land mid-word. For exact cuts, transcribe with Nemotron, which times every word: `makemidas transcribe <file> -m nvidia/nemotron-3.5-transcribe --format json`.';
+  'This transcript has no word timings (an older Whisper transcript), so they are estimated from its segments and a cut may land mid-word. For exact cuts, transcribe it again, which times every word: `makemidas transcribe <file> --format json`.';

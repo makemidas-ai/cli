@@ -36,7 +36,7 @@ makemidas film new "a 15-second social video for our mugs" --style social --max-
 | `music "<prompt>"` | Generate a song or track (`--lyrics`, `--title`, `--instrumental`, `--duration`) |
 | `sfx "<prompt>"` | Generate a sound effect (`--loop`, `--bpm`; the model sets the length) |
 | `speech "<text>"` (alias `voiceover`) | Turn text into a voiceover (`--voice`; `--delivery` on Gemini TTS, `--speed`/`--stability` on ElevenLabs) |
-| `transcribe <file\|url\|fileId>` | Upload audio or video, transcribe it and save the transcript (`--format txt\|srt\|vtt\|json`, `--title`); with Nemotron the JSON also times every word (`words: [{ word, start, end, speaker? }]`) |
+| `transcribe <file\|url\|fileId>` | Upload audio or video, transcribe it and save the transcript (`--format txt\|srt\|vtt\|json`, `--title`); the JSON also times every word (`words: [{ word, start, end, speaker? }]`) |
 | `remove-bg <image>` | Remove the background; saves a transparent WebP |
 | `upscale <image> [--scale 1\|2\|4\|8]` | Upscale an image (1 sharpens at the same size; default 2) |
 | `upscale-video <video> [--resolution 1080P\|2K\|4K]` | Upscale an MP4 or MOV clip of up to 60 s (default 2K) |
@@ -126,13 +126,13 @@ command again.
 ## Captions and cuts on your computer
 
 `captions` and `cut` work on a local file with its transcript, and send
-nothing to MakeMidas. The transcript is the JSON `transcribe` saves; with
-Nemotron (`-m nvidia/nemotron-3.5-transcribe --format json`) every word has
-its own time. A Whisper transcript (the default model) has sentence times
-only, so word times are estimated.
+nothing to MakeMidas. The transcript is the JSON `transcribe` saves
+(`--format json`), where every word has its own time with either model. A
+Whisper transcript made before 2026-12-05 has sentence times only, so its
+word times are estimated; transcribe it again for exact ones.
 
 ```bash
-makemidas transcribe talk.mp4 -m nvidia/nemotron-3.5-transcribe --format json  # talk.json (paid)
+makemidas transcribe talk.mp4 --format json           # talk.json (paid)
 makemidas cut talk.mp4 --transcript talk.json --list   # numbered words
 makemidas cut talk.mp4 --transcript talk.json --remove 41-58 --fillers --gaps 0.4
 makemidas captions talk-cut.mp4 --transcript talk-cut.json

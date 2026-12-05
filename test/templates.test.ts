@@ -477,7 +477,7 @@ test('`makemidas assets upload` keeps a file and tags it', async () => {
   await withServer(
     (req) =>
       req.method === 'PATCH'
-        ? json(200, { ...asset, tags: ['brand'] })
+        ? json(200, { asset: { ...asset, tags: ['brand'] } })
         : json(201, { asset, deduped: false, usage: { tier: 'free', bytes: 4 } }),
     async (baseUrl, seen) => {
       const result = await run([
@@ -494,7 +494,10 @@ test('`makemidas assets upload` keeps a file and tags it', async () => {
       assert.equal(seen[0].path, '/api/v1/assets');
       assert.equal(seen[1].path, `/api/v1/assets/${ASSET_ID}`);
       assert.deepEqual(body(seen[1]), { tags: ['brand'] });
-      assert.deepEqual(JSON.parse(result.stdout).assets[0].tags, ['brand']);
+      const kept = JSON.parse(result.stdout).assets[0];
+      assert.equal(kept.id, ASSET_ID);
+      assert.deepEqual(kept.tags, ['brand']);
+      assert.equal(kept.deduped, false);
     }
   );
 });

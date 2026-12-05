@@ -1216,10 +1216,12 @@ export class Api {
       usage: AssetUsage;
     }>('/assets', { method: 'POST', form });
     if (opts.tags?.length) {
-      saved.asset = await this.json<Asset>(
+      // PATCH answers { asset }, not the asset itself.
+      const patched = await this.json<{ asset: Asset }>(
         `/assets/${encodeURIComponent(saved.asset.id)}`,
         { method: 'PATCH', json: { tags: opts.tags } }
       );
+      saved.asset = patched.asset;
     }
     return saved;
   }

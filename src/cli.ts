@@ -186,7 +186,7 @@ Audio options:
 Transcribe and edit options:
   -m, --model <id>        transcribe: default openai/whisper-large-v2
   --format <f>            transcribe: txt (default), srt, vtt or json (json
-                          times every word with Nemotron)
+                          times every word)
   --scale <n>             upscale: 1 (sharpen), 2 (default), 4 or 8
   -r, --resolution <r>    upscale-video: 1080P, 2K (default) or 4K
 

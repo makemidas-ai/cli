@@ -18,16 +18,20 @@ import {
   feedbackKind,
   generationInput,
   intOption,
+  numberOption,
   type Parsed,
   parse,
   renderBrand,
   renderOptions,
   sourceArg,
   templateValues,
+  transcriptArg,
   transcriptionInput,
   usageError,
 } from './args.ts';
 import * as commands from './commands.ts';
+import { captions } from './captions.ts';
+import { cut } from './cut.ts';
 import { filmEdit } from './film-edit.ts';
 import { FRAME_DEFAULTS, frames } from './frames.ts';
 import * as films from './films.ts';
@@ -88,6 +92,15 @@ Usage:
                                         first-last|sound picks image and video models
                                         by the job
   makemidas models <id>                 One model: options, defaults, prices
+  makemidas captions <video> --transcript <t.json>
+                                        Burn word-by-word captions in, made here with
+                                        HyperFrames and FFmpeg; free (--max-words,
+                                        --no-render keeps the project only)
+  makemidas cut <video|audio> --transcript <t.json>
+                                        Cut on words, here with FFmpeg; free:
+                                        --list numbers the words, --remove 3,12-18,
+                                        --fillers (um, uh), --gaps <s> shortens pauses;
+                                        writes the cut and its re-timed transcript
   makemidas frames <video|url>          Stills and a contact sheet of a clip, made
                                         here with FFmpeg; free (--count 1-16,
                                         default 6; --width 120-1920, default 480)
@@ -433,6 +446,24 @@ async function main(argv: string[]): Promise<void> {
         maxCredits(v)
       );
     }
+    case 'captions':
+      return captions(g, sourceArg(rest, 'captions', 'video file'), {
+        transcript: transcriptArg(v.transcript, 'captions'),
+        maxWords: intOption(v['max-words'], 'max-words', 1, 8),
+        render: !v['no-render'],
+        out: v.out,
+        force: v.force,
+      });
+    case 'cut':
+      return cut(g, sourceArg(rest, 'cut', 'video or audio file'), {
+        transcript: transcriptArg(v.transcript, 'cut'),
+        list: v.list,
+        remove: v.remove,
+        fillers: v.fillers,
+        gaps: numberOption(v.gaps, 'gaps', 0, 10),
+        out: v.out,
+        force: v.force,
+      });
     case 'frames':
       return frames(g, sourceArg(rest, 'frames', 'video file or link'), {
         count: intOption(v.count, 'count', 1, 16) ?? FRAME_DEFAULTS.count,

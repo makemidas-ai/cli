@@ -23,6 +23,7 @@ import { type CaptionGroup, captionGroups, readTranscript, timedWords } from './
 export type CaptionsOptions = {
   transcript: string;
   maxWords?: number;
+  position?: CaptionPosition;
   render: boolean;
   out: string;
   force: boolean;
@@ -58,34 +59,48 @@ export function captionFit(width: number, height: number, maxWords?: number) {
   return { maxWords: maxWords ?? (tall ? 3 : 5), maxEms: tall ? 8 : 14 };
 }
 
-/** Where captions sit: clear of the buttons short-video apps draw. */
-function captionBox(width: number, height: number) {
-  if (width < height) {
-    return {
-      left: Math.round(width * 0.111),
-      width: Math.round(width * 0.778),
-      bottom: Math.round(height * 0.3),
-      size: Math.round(width * 0.08),
-    };
-  }
+export const CAPTION_POSITIONS = ['auto', 'bottom', 'middle', 'top'] as const;
+export type CaptionPosition = (typeof CAPTION_POSITIONS)[number];
+
+/**
+ * Where captions sit. `auto`: on a tall video, clear of the buttons TikTok,
+ * Reels and Shorts draw (30% up); on a wide one, near the bottom. `bottom`
+ * hugs the bottom edge, `middle` centres them, `top` puts them near the
+ * top: for when `auto` covers what the video shows.
+ */
+export function captionBox(
+  width: number,
+  height: number,
+  position: CaptionPosition = 'auto'
+) {
+  const tall = width < height;
   const square = width === height;
-  return {
-    left: Math.round(width * 0.08),
-    width: Math.round(width * 0.84),
-    bottom: Math.round(height * (square ? 0.14 : 0.09)),
-    size: Math.round(Math.min(width, height) * (square ? 0.07 : 0.06)),
+  const size = Math.round(
+    tall ? width * 0.08 : Math.min(width, height) * (square ? 0.07 : 0.06)
+  );
+  const left = Math.round(width * (tall ? 0.111 : 0.08));
+  const boxWidth = Math.round(width * (tall ? 0.778 : 0.84));
+  const at = (edge: 'top' | 'bottom', share: number) =>
+    `${edge}: ${Math.round(height * share)}px; align-items: ${edge === 'top' ? 'flex-start' : 'flex-end'};`;
+  const place: Record<CaptionPosition, string> = {
+    auto: at('bottom', tall ? 0.3 : square ? 0.14 : 0.09),
+    bottom: at('bottom', tall ? 0.12 : 0.06),
+    middle: 'top: 0; bottom: 0; align-items: center;',
+    top: at('top', tall ? 0.14 : 0.08),
   };
+  return { left, width: boxWidth, size, place: place[position] };
 }
 
 /** The captions page: transparent, one block per caption group. Pure. */
 export function captionsHtml(
   groups: readonly CaptionGroup[],
   size: { width: number; height: number },
-  seconds: number
+  seconds: number,
+  position: CaptionPosition = 'auto'
 ): string {
   const { width: W, height: H } = size;
   const total = r(seconds);
-  const box = captionBox(W, H);
+  const box = captionBox(W, H, position);
   const blocks: string[] = [];
   const tweens: string[] = [];
   groups.forEach((group, g) => {
@@ -129,7 +144,7 @@ export function captionsHtml(
       html, body { width: ${W}px; height: ${H}px; overflow: hidden; background: transparent; }
       #root { position: relative; width: ${W}px; height: ${H}px; }
       /* Captions: edit the size, colours and place here, then npm run render. */
-      .cap { position: absolute; left: ${box.left}px; width: ${box.width}px; bottom: ${box.bottom}px; display: flex; justify-content: center; align-items: flex-end; }
+      .cap { position: absolute; left: ${box.left}px; width: ${box.width}px; ${box.place} display: flex; justify-content: center; }
       .cap-in { text-align: center; font-family: 'Inter', sans-serif; font-weight: 900; font-size: ${box.size}px; line-height: 1.12; letter-spacing: -0.01em; color: ${CAPTION_COLORS.ink}; -webkit-text-stroke: ${Math.round(box.size * 0.15)}px #000; paint-order: stroke fill; text-shadow: 0 ${Math.round(box.size * 0.07)}px ${Math.round(box.size * 0.2)}px rgba(0, 0, 0, 0.55); }
       .w { display: inline-block; transform-origin: 50% 70%; margin: 0 0.1em; }
       .w.cjk { margin: 0 0.02em; }
@@ -226,7 +241,7 @@ export async function captions(g: Globals, source: string, opts: CaptionsOptions
   const renderLayer = `${hf} render --format mov --fps ${media.video.fps} -o renders/captions.mov`;
   const burn = `ffmpeg -v error -y ${overlayArgs(input, 'renders/captions.mov', media.video, output, media.audio).map(sh).join(' ')}`;
   const files: Record<string, string> = {
-    'index.html': captionsHtml(groups, size, media.seconds),
+    'index.html': captionsHtml(groups, size, media.seconds, opts.position),
     'words.json': `${JSON.stringify({ estimated: t.estimated, groups }, null, 2)}\n`,
     'package.json': `${JSON.stringify(
       {

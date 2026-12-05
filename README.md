@@ -61,7 +61,7 @@ makemidas film new "a 15-second social video for our mugs" --style social --max-
 | `models [image\|video\|audio\|transcription\|edit] [--for <use>]` | Model ids, options and credit prices; `--for draft\|final\|edit\|text\|references\|first-last\|sound` lists the image and video models good for that job |
 | `models <id>` | One model: options, defaults, voices, prices and an example request |
 | `estimate <command> "<prompt>"\|<file>` | Price a request without charging; `<command>` is `image`, `video`, `music`, `sfx`, `speech`, `transcribe`, `remove-bg`, `upscale`, `upscale-video` or `avatar`, with that command's options |
-| `captions <video> --transcript <t.json> [--max-words n] [--no-render]` | Word-by-word captions burned into a video on your computer (HyperFrames and FFmpeg), the spoken word lit; free ([below](#captions-and-cuts-on-your-computer)) |
+| `captions <video> --transcript <t.json> [--max-words n] [--position auto\|bottom\|middle\|top] [--no-render]` | Word-by-word captions burned into a video on your computer (HyperFrames and FFmpeg), the spoken word lit; free ([below](#captions-and-cuts-on-your-computer)) |
 | `cut <video\|audio> --transcript <t.json> --list \| --remove 3,12-18 \| --fillers \| --gaps <s>` | Cut a recording on its words with FFmpeg and write the cut's transcript; free |
 | `frames <video\|url> [--count 1-16] [--width 120-1920]` | Stills evenly spread over a clip and one contact sheet (`<name>-frames/sheet.jpg`), made on your computer with FFmpeg; free, nothing is sent |
 | `feedback "<message>" [--kind bug\|quality\|feature\|praise\|other] [--generation <id>]` | Send feedback to the MakeMidas team (`quality`: a result clearly short of the request) |
@@ -145,7 +145,10 @@ makemidas captions talk-cut.mp4 --transcript talk-cut.json
 - `captions` makes `<name>-captions/`, a HyperFrames project of the captions
   layer, renders it and lays it over the video into `<name>-captions.mp4`; the
   picture and sound are otherwise untouched. A few words show at a time and
-  the spoken one lights up gold; `--max-words` sets how many. Edit the look in
+  the spoken one lights up gold; `--max-words` sets how many. `--position`
+  places them: `auto` (default: on tall video clear of the buttons TikTok,
+  Reels and Shorts draw, on wide video near the bottom), `bottom`, `middle`
+  or `top`, for when they cover the product or a face. Edit the look in
   the project's `index.html` and run `npm run render` there to make it again.
   Needs Node.js 22+ and FFmpeg; the first render downloads a headless Chrome,
   and rendering takes a few seconds per second of video.

@@ -100,6 +100,7 @@ export function parse(argv: string[]) {
         fillers: { type: 'boolean', default: false },
         gaps: { type: 'string' },
         'max-words': { type: 'string' },
+        position: { type: 'string' },
         'no-render': { type: 'boolean', default: false },
         subtitles: { type: 'string' },
         'title-card': { type: 'string' },
@@ -320,6 +321,17 @@ export function sourceArg(rest: string[], command: string, what: string): string
     throw usageError(`Give one ${what}: \`makemidas ${command} <file-or-url>\`.`);
   }
   return rest[0];
+}
+
+/** `--position` for captions: auto (default), bottom, middle or top. */
+export function captionPosition(
+  value: string | undefined
+): 'auto' | 'bottom' | 'middle' | 'top' {
+  if (value === undefined) return 'auto';
+  if (value === 'auto' || value === 'bottom' || value === 'middle' || value === 'top') {
+    return value;
+  }
+  throw usageError('--position must be auto, bottom, middle or top.');
 }
 
 /** `--transcript` for captions and cut: the JSON transcribe saves. */

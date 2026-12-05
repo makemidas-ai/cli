@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { captionFit, captionsHtml, overlayArgs, pageSize } from '../src/captions.ts';
+import { captionBox, captionFit, captionsHtml, overlayArgs, pageSize } from '../src/captions.ts';
 import { cutFilter, planCut, wordList } from '../src/cut.ts';
 import { parseRate } from '../src/media.ts';
 import {
@@ -253,4 +253,14 @@ test('a word timed too short starts earlier, into the silence before it', () => 
     words: real.map((x) => ({ word: x.text, start: x.start, end: x.end })),
   });
   assert.equal(t.words[1].start, 0.83);
+});
+
+test('--position moves the captions: auto, bottom, middle or top', () => {
+  assert.equal(captionBox(1080, 1920).place, 'bottom: 576px; align-items: flex-end;');
+  assert.equal(captionBox(1080, 1920, 'bottom').place, 'bottom: 230px; align-items: flex-end;');
+  assert.equal(captionBox(1080, 1920, 'top').place, 'top: 269px; align-items: flex-start;');
+  assert.equal(captionBox(1920, 1080, 'middle').place, 'top: 0; bottom: 0; align-items: center;');
+  assert.equal(captionBox(1920, 1080).place, 'bottom: 97px; align-items: flex-end;');
+  const html = captionsHtml([], { width: 1080, height: 1920 }, 1, 'top');
+  assert.match(html, /\.cap \{ position: absolute; left: 120px; width: 840px; top: 269px; align-items: flex-start;/);
 });

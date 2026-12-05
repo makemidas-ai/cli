@@ -125,6 +125,51 @@ export interface SaveOptions {
   /** Directory for downloads; null prints links only. */
   out: string | null;
   force: boolean;
+  /** Tags to keep finished outputs in the asset library with; unset keeps none. */
+  keep?: string[] | null;
+}
+
+export interface KeptAsset {
+  index: number;
+  id: string;
+  name: string;
+  deduped: boolean;
+}
+
+/**
+ * With `--keep`, keep every finished output in the asset library. The
+ * generation is already paid for, so a refusal (a full library, a file
+ * over the library's size limit) is a warning, not a failed command.
+ */
+export async function keepOutputs(
+  api: Api,
+  generation: Generation,
+  save: SaveOptions
+): Promise<KeptAsset[]> {
+  if (!save.keep) return [];
+  const kept: KeptAsset[] = [];
+  for (const [index, output] of generation.outputs.entries()) {
+    if (output.status !== 'done' || !output.url) continue;
+    try {
+      const saved = await api.keepGeneration(generation.id, index, {
+        tags: save.keep,
+      });
+      kept.push({
+        index,
+        id: saved.asset.id,
+        name: saved.asset.name,
+        deduped: saved.deduped,
+      });
+      log(
+        `Kept in the library: ${saved.asset.id}  ${saved.asset.name}${saved.deduped ? '  (already kept)' : ''}`
+      );
+    } catch (error) {
+      if (!(error instanceof CliError)) throw error;
+      warn(`Not kept in the library: ${error.message}`);
+      if (error.code === 'storage_full') break;
+    }
+  }
+  return kept;
 }
 
 export interface WaitOptions {
@@ -171,10 +216,11 @@ export function report(
   g: Globals,
   generation: Generation,
   files: string[],
-  links: string[] = generation.outputs.flatMap((o) => (o.url ? [o.url] : []))
+  links: string[] = generation.outputs.flatMap((o) => (o.url ? [o.url] : [])),
+  kept?: KeptAsset[]
 ): void {
   if (g.json) {
-    printJson({ ...generation, files });
+    printJson({ ...generation, files, ...(kept ? { assets: kept } : {}) });
   } else {
     if (files.length) for (const file of files) print(file);
     else for (const link of links) print(link);
@@ -324,7 +370,8 @@ export async function generate(
 ): Promise<void> {
   const generation = await start(api, input, refs, wait, maxCredits, media);
   const files = await saveOutputs(api, generation, save);
-  report(g, generation, files);
+  const kept = save.keep ? await keepOutputs(api, generation, save) : undefined;
+  report(g, generation, files, undefined, kept);
 }
 
 // ---------------------------------------------------------------------------
@@ -402,7 +449,8 @@ export async function get(
     generation = await waitFor(api, generation, wait.timeoutMin);
   }
   const files = await saveOutputs(api, generation, save);
-  report(g, generation, files);
+  const kept = save.keep ? await keepOutputs(api, generation, save) : undefined;
+  report(g, generation, files, undefined, kept);
 }
 
 // ---------------------------------------------------------------------------
@@ -792,11 +840,15 @@ export async function compare(
   log(`Comparing ${request.models.join(', ')}…`);
   const result: Comparison = await api.compare(body);
   const files: string[] = [];
+  const kept: (KeptAsset & { generationId: string })[] = [];
   for (const generation of result.generations) {
     files.push(...(await saveOutputs(api, generation, save)));
+    for (const asset of await keepOutputs(api, generation, save)) {
+      kept.push({ generationId: generation.id, ...asset });
+    }
   }
   if (g.json) {
-    printJson({ ...result, files });
+    printJson({ ...result, files, ...(save.keep ? { assets: kept } : {}) });
   } else {
     for (const generation of result.generations) {
       const mine = files.filter((file) =>

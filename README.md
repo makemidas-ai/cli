@@ -51,6 +51,7 @@ makemidas film new "a 15-second social video for our mugs" --style social --max-
 | `characters create "<name>" <image>` (or `--from <generationId> [--image n]`), `characters add <id> <image>` | Save a character from a JPG, PNG or WebP or one of your generated images (`--description` for its notes); up to 20 characters, 10 images each. Use it with `--character <id>` |
 | `examples [words] [--kind] [-m <model>] [--limit 1-20]` | Real results with the model and the exact prompt that made each; free |
 | `assets upload <file\|url>… [--name] [--tag t]`, `assets delete <id>` | Keep files in the asset library, or remove one |
+| `assets keep <generationId>[/<n>]… [--name] [--tag t]` | Keep generated results in the asset library (every finished output without `/<n>`); copied on MakeMidas, no extra credits |
 | `get <id> [--wait]` | Fetch a generation and save its files |
 | `list [--limit n] [--before t]` | Recent generations |
 | `delete <id> [--yes]` | Delete a finished or failed generation and its files (no refund) |
@@ -65,7 +66,8 @@ makemidas film new "a 15-second social video for our mugs" --style social --max-
 
 Common options: `--model`, `--aspect`, `--resolution`, `--count`, `--ref`
 (file or URL, repeatable), `--style`, `--enhance`, `--duration`, `--audio`,
-`--frame-mode`, `--out <dir>`, `--no-download`, `--no-wait`, `--json`. Run
+`--frame-mode`, `--out <dir>`, `--no-download`, `--no-wait`, `--keep` (with
+`--tag`), `--json`. Run
 `makemidas --help` for all of them. An option that belongs to another
 command (say `--lyrics` on `sfx`) is a usage error.
 
@@ -193,6 +195,8 @@ makemidas video "she waves at the camera" --character <id> -d 5
 makemidas assets --q "product shot" --kind image
 makemidas image "the same bottle on a beach" --ref asset:<id>
 makemidas assets upload logo.png bottle.jpg --tag brand
+makemidas image "our bottle, studio shot" --keep --tag product
+makemidas assets keep <generationId>/2 --name "hero shot"
 makemidas assets delete <id> --yes
 ```
 
@@ -200,6 +204,9 @@ makemidas assets delete <id> --yes
 images, its style pictures as references; `--brand-logo` also sends its
 logo). `--character <id>` sends the character's pictures as references.
 `--ref asset:<id>` uses a file from the asset library like a local one.
+`--keep` on any generating command (and `get`, `render`, `compare`) also
+keeps each finished result in the library, labeled with `--tag`; a full
+library is a warning, not a failed command, since the result is paid for.
 
 ## Film projects
 

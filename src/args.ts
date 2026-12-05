@@ -93,6 +93,7 @@ export function parse(argv: string[]) {
         description: { type: 'string' },
         fields: { type: 'string' },
         tag: { type: 'string', multiple: true, default: [] },
+        keep: { type: 'boolean', default: false },
         subtitles: { type: 'string' },
         'title-card': { type: 'string' },
         'end-card': { type: 'string' },

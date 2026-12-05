@@ -70,6 +70,8 @@ Usage:
   makemidas assets [--q words] [--kind image|video|audio]
                                         Search the asset library
   makemidas assets upload <file|url>…   Keep files in the asset library (--name, --tag)
+  makemidas assets keep <id>[/<n>]…     Keep generated results in the library
+                                        (all finished outputs without /n; --name, --tag)
   makemidas assets delete <id> [--yes]  Remove a file from the library
   makemidas credits                     Credit balance and plan
   makemidas credits activity            Grants, charges and refunds, newest first
@@ -211,6 +213,9 @@ Output options (generating commands, get):
                           prints the transcript itself
   --no-download           Print signed links (valid 1 hour) instead
   --force                 Overwrite existing files
+  --keep                  Also keep each finished result in the asset library
+                          (copied there, no extra credits); --tag <t>, repeat
+                          for more, labels them
   --wait                  get: wait until it is done
   --timeout <min>         How long to wait (default 15)
 
@@ -365,7 +370,14 @@ async function main(argv: string[]): Promise<void> {
 
   const api = new Api(resolveBaseUrl(v['base-url']));
   const g = { json: v.json };
-  const save = { out: v['no-download'] ? null : v.out, force: v.force };
+  const save = {
+    out: v['no-download'] ? null : v.out,
+    force: v.force,
+    keep: v.keep ? v.tag : null,
+  };
+  if (v.tag.length && !v.keep && command !== 'assets') {
+    throw usageError('--tag goes with --keep, or with `assets upload` and `assets keep`.');
+  }
   const timeoutMin = intOption(v.timeout, 'timeout', 1, 120) ?? 15;
 
   const wait = { wait: !v['no-wait'], timeoutMin };
@@ -405,6 +417,9 @@ async function main(argv: string[]): Promise<void> {
         maxCredits(v)
       );
     case 'transcribe': {
+      if (v.keep) {
+        throw usageError('--keep keeps images, clips and tracks; transcripts stay in `makemidas list`.');
+      }
       const source = sourceArg(rest, command, 'audio or video file');
       const { input, format } = transcriptionInput(v);
       return commands.transcribe(
@@ -609,6 +624,12 @@ async function main(argv: string[]): Promise<void> {
     case 'assets':
       if (rest[0] === 'upload' || rest[0] === 'add') {
         return templates.assetUpload(api, g, rest.slice(1), {
+          ...(v.name ? { name: v.name } : {}),
+          tags: v.tag,
+        });
+      }
+      if (rest[0] === 'keep') {
+        return templates.assetKeep(api, g, rest.slice(1), {
           ...(v.name ? { name: v.name } : {}),
           tags: v.tag,
         });

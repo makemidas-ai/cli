@@ -338,7 +338,7 @@ export function captionPosition(
 export function transcriptArg(value: string | undefined, command: string): string {
   if (!value) {
     throw usageError(
-      `\`${command}\` needs the recording's transcript: \`makemidas transcribe <file> -m nvidia/nemotron-3.5-transcribe --format json\` (every word timed), then --transcript <file>.json.`
+      `\`${command}\` needs the recording's transcript: \`makemidas transcribe <file> --format json\` (every word timed), then --transcript <file>.json.`
     );
   }
   return value;

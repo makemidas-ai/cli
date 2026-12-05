@@ -5,9 +5,10 @@ import { CliError, EXIT } from './errors.ts';
  * Timed words from a transcript, for `makemidas captions` and `cut`. A
  * transcript is the JSON `makemidas transcribe --format json` saves:
  * `words` (each word and when it is heard) when the model timed words
- * (Nemotron does), else `segments` only (Whisper), whose words are timed
- * here by sharing each segment's time out by syllables. Pure apart from
- * reading the file.
+ * (Nemotron and Whisper both do; Whisper transcripts made before
+ * 2026-12-05 don't), else `segments` only, whose words are timed here by
+ * sharing each segment's time out by syllables. Pure apart from reading
+ * the file.
  */
 
 export type Word = { text: string; start: number; end: number };
@@ -46,7 +47,7 @@ export async function readTranscript(path: string): Promise<Transcript> {
     parsed = JSON.parse(await readFile(path, 'utf8'));
   } catch {
     throw new CliError(
-      `Can't read ${path} as a transcript: make one with \`makemidas transcribe <file> -m nvidia/nemotron-3.5-transcribe --format json\`.`,
+      `Can't read ${path} as a transcript: make one with \`makemidas transcribe <file> --format json\`.`,
       EXIT.USAGE,
       'bad_transcript'
     );
@@ -54,7 +55,7 @@ export async function readTranscript(path: string): Promise<Transcript> {
   const t = parsed as Partial<Transcript> | null;
   if (!t || !Array.isArray(t.segments)) {
     throw new CliError(
-      `${path} is not a MakeMidas transcript (no segments): make one with \`makemidas transcribe <file> -m nvidia/nemotron-3.5-transcribe --format json\`.`,
+      `${path} is not a MakeMidas transcript (no segments): make one with \`makemidas transcribe <file> --format json\`.`,
       EXIT.USAGE,
       'bad_transcript'
     );

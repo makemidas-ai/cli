@@ -213,7 +213,7 @@ export async function captions(g: Globals, source: string, opts: CaptionsOptions
   }
   if (t.estimated) {
     log(
-      'This transcript has no word timings, so each word is timed by guessing within its sentence. For captions that follow the voice exactly, transcribe with Nemotron, which times every word: `makemidas transcribe <file> -m nvidia/nemotron-3.5-transcribe --format json`.'
+      'This transcript has no word timings (an older Whisper transcript), so each word is timed by guessing within its sentence. For captions that follow the voice exactly, transcribe it again, which times every word: `makemidas transcribe <file> --format json`.'
     );
   }
   const size = pageSize(media.video.width, media.video.height);

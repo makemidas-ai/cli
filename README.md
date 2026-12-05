@@ -48,6 +48,8 @@ makemidas film new "a 15-second social video for our mugs" --style social --max-
 | `template save\|update\|delete …` | Keep your own page as a template with fill-in fields |
 | `film new "<brief>"`, `film get/approve/redo/download …` | Film projects: script and storyboard, approved frames and clips, an assembled film ([below](#film-projects)) |
 | `brands [<id>\|default]`, `characters`, `assets [--q] [--kind]` | Saved brands (with their guidelines), characters and asset-library files to build on |
+| `characters create "<name>" <image>` (or `--from <generationId> [--image n]`), `characters add <id> <image>` | Save a character from a JPG, PNG or WebP or one of your generated images (`--description` for its notes); up to 20 characters, 10 images each. Use it with `--character <id>` |
+| `examples [words] [--kind] [-m <model>] [--limit 1-20]` | Real results with the model and the exact prompt that made each; free |
 | `assets upload <file\|url>… [--name] [--tag t]`, `assets delete <id>` | Keep files in the asset library, or remove one |
 | `get <id> [--wait]` | Fetch a generation and save its files |
 | `list [--limit n] [--before t]` | Recent generations |
@@ -55,7 +57,7 @@ makemidas film new "a 15-second social video for our mugs" --style social --max-
 | `credits` | Balance, plan, expiring credits |
 | `credits activity [--generation <id>] [--limit n] [--before t]` | Grants, charges and refunds, newest first; with `--generation`, what one generation charged and refunded |
 | `credits buy` (or `credits link`) | Links to buy a plan or credit pack, with prices; opens nothing |
-| `models [image\|video\|audio\|transcription\|edit]` | Model ids, options and credit prices |
+| `models [image\|video\|audio\|transcription\|edit] [--for <use>]` | Model ids, options and credit prices; `--for draft\|final\|edit\|text\|references\|first-last\|sound` lists the image and video models good for that job |
 | `models <id>` | One model: options, defaults, voices, prices and an example request |
 | `estimate <command> "<prompt>"\|<file>` | Price a request without charging; `<command>` is `image`, `video`, `music`, `sfx`, `speech`, `transcribe`, `remove-bg`, `upscale`, `upscale-video` or `avatar`, with that command's options |
 | `frames <video\|url> [--count 1-16] [--width 120-1920]` | Stills evenly spread over a clip and one contact sheet (`<name>-frames/sheet.jpg`), made on your computer with FFmpeg; free, nothing is sent |

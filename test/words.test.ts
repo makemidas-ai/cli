@@ -19,6 +19,7 @@ import {
   parseWordRanges,
   timedWords,
   type Word,
+  widenShortWords,
   wordsOf,
 } from '../src/words.ts';
 
@@ -234,4 +235,22 @@ test('`cut --list` numbers the words; bad input is a usage error', async () => {
   assert.match(link.stderr, /download https:\/\/x\.test\/a\.mp4 first/);
   const notJson = await run(['cut', 'talk.mp4', '--transcript', CLI, '--list']);
   assert.equal(notJson.code, 2);
+});
+
+test('a word timed too short starts earlier, into the silence before it', () => {
+  // From a real Nemotron transcript: "kept" 0.949-0.98 after a pause.
+  const real = [w('mug', 0.474, 0.77), w('kept', 0.949, 0.98), w('my', 0.98, 1.423)];
+  const widened = widenShortWords(real);
+  assert.deepEqual(widened[1], { text: 'kept', start: 0.83, end: 0.98 });
+  // Never into the word before; long words and back-to-back words stay.
+  assert.deepEqual(widenShortWords([w('a', 0, 0.5), w('b', 0.5, 0.52)])[1], w('b', 0.5, 0.52));
+  assert.deepEqual(widenShortWords([w('a', 0, 0.5), w('b', 0.55, 0.56)])[1], w('b', 0.5, 0.56));
+  assert.equal(widened[2], real[2]);
+  const t = timedWords({
+    text: 'mug kept',
+    durationSeconds: 2,
+    segments: [{ start: 0, end: 1, text: 'mug kept' }],
+    words: real.map((x) => ({ word: x.text, start: x.start, end: x.end })),
+  });
+  assert.equal(t.words[1].start, 0.83);
 });

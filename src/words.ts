@@ -115,15 +115,36 @@ export function estimateWords(text: string, start: number, end: number): Word[] 
   });
 }
 
+/** The shortest a word is taken to last. */
+export const MIN_WORD = 0.15;
+
+/**
+ * Speech models sometimes time a word far too short (a 0.03 s "kept" after
+ * a pause): its sound began earlier. Such a word starts earlier, into the
+ * silence before it but never into the word before, so its caption lights
+ * long enough to see and a cut before it doesn't clip it.
+ */
+export function widenShortWords(words: readonly Word[]): Word[] {
+  return words.map((word, i) => {
+    const short = MIN_WORD - (word.end - word.start);
+    if (short <= 0) return word;
+    const room = word.start - (words[i - 1]?.end ?? 0);
+    if (room <= 0) return word;
+    return { ...word, start: round(word.start - Math.min(room, short)) };
+  });
+}
+
 /** Every word with its time: the transcript's own, or estimated. */
 export function timedWords(t: Transcript): TimedWords {
   const last = t.segments.at(-1)?.end ?? 0;
   const duration = Math.max(t.durationSeconds || 0, last);
   if (t.words?.length) {
     return {
-      words: t.words
-        .map((w) => ({ text: w.word.trim(), start: w.start, end: w.end }))
-        .filter((w) => w.text && w.end >= w.start),
+      words: widenShortWords(
+        t.words
+          .map((w) => ({ text: w.word.trim(), start: w.start, end: w.end }))
+          .filter((w) => w.text && w.end >= w.start)
+      ),
       estimated: false,
       duration,
       language: t.language,

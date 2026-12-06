@@ -68,6 +68,25 @@ test('timedWords uses the words, or times segment words by syllable', () => {
   assert.ok(span(guessed.words[1]) > span(guessed.words[2]));
 });
 
+test('timedWords joins a hyphenated piece to the word before it', () => {
+  const { words } = timedWords({
+    text: 'Game-changer - really.',
+    durationSeconds: 6,
+    segments: [{ start: 4.5, end: 5.9, text: 'Game-changer - really.' }],
+    words: [
+      { word: 'game', start: 4.54, end: 5 },
+      { word: '-changer.', start: 5, end: 5.44 },
+      { word: '-', start: 5.5, end: 5.65 },
+      { word: 'really.', start: 5.65, end: 5.9 },
+    ],
+  });
+  assert.deepEqual(words, [
+    { text: 'game-changer.', start: 4.54, end: 5.44 },
+    { text: '-', start: 5.5, end: 5.65 },
+    { text: 'really.', start: 5.65, end: 5.9 },
+  ]);
+});
+
 test('wordsOf keeps punctuation with its word and splits CJK by character', () => {
   assert.deepEqual(wordsOf('Hi , there!'), ['Hi,', 'there!']);
   assert.deepEqual(wordsOf('我用 MakeMidas 做视频。'), ['我', '用', 'MakeMidas', '做', '视', '频。']);

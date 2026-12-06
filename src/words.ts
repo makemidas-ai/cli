@@ -135,6 +135,30 @@ export function widenShortWords(words: readonly Word[]): Word[] {
   });
 }
 
+const HYPHEN_PIECE = /^-[\p{L}\p{N}]/u;
+const WORD_END = /[\p{L}\p{N}]$/u;
+
+/**
+ * A piece starting with a hyphen joined to the word before it: Whisper
+ * transcripts can split "game-changer" into `game` and `-changer`.
+ */
+export function joinHyphenPieces(words: readonly Word[]): Word[] {
+  const joined: Word[] = [];
+  for (const word of words) {
+    const last = joined.at(-1);
+    if (last && HYPHEN_PIECE.test(word.text) && WORD_END.test(last.text)) {
+      joined[joined.length - 1] = {
+        text: last.text + word.text,
+        start: last.start,
+        end: Math.max(last.end, word.end),
+      };
+      continue;
+    }
+    joined.push(word);
+  }
+  return joined;
+}
+
 /** Every word with its time: the transcript's own, or estimated. */
 export function timedWords(t: Transcript): TimedWords {
   const last = t.segments.at(-1)?.end ?? 0;
@@ -142,9 +166,11 @@ export function timedWords(t: Transcript): TimedWords {
   if (t.words?.length) {
     return {
       words: widenShortWords(
-        t.words
-          .map((w) => ({ text: w.word.trim(), start: w.start, end: w.end }))
-          .filter((w) => w.text && w.end >= w.start)
+        joinHyphenPieces(
+          t.words
+            .map((w) => ({ text: w.word.trim(), start: w.start, end: w.end }))
+            .filter((w) => w.text && w.end >= w.start)
+        )
       ),
       estimated: false,
       duration,

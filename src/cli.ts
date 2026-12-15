@@ -58,6 +58,11 @@ Usage:
   makemidas upscale-video <video>       Upscale a clip (--resolution 1080P|2K|4K)
   makemidas avatar <photo> <voice>      Lip-sync a portrait to a voice track (a talking
                                         avatar); --character <id> in place of the photo
+  makemidas separate <audio>            Split audio into a voice track and a background
+                                        track (music, effects)
+  makemidas dub <video> --language <code>
+                                        Dub a video into another language, keeping the
+                                        voices, music and effects
   makemidas compare "<prompt>" --models a,b[,c,d]
                                         One prompt on 2-4 image models
   makemidas get <id>                    Fetch a generation (and save its files)
@@ -86,7 +91,8 @@ Usage:
   makemidas estimate <command> "<prompt>|<file>"
                                         Price a request without charging: image,
                                         video, music, sfx, speech, transcribe,
-                                        remove-bg, upscale, upscale-video or avatar
+                                        remove-bg, upscale, upscale-video, avatar,
+                                        separate or dub
   makemidas models [<kind>]             Models, options and credit prices; kind is
                                         image, video, audio, transcription or edit;
                                         --for draft|final|edit|text|references|
@@ -184,11 +190,16 @@ Audio options:
   --language <code>       speech, models with a language choice: auto, en, …
 
 Transcribe and edit options:
-  -m, --model <id>        transcribe: default openai/whisper-large-v2
+  -m, --model <id>        transcribe: default openai/whisper-large-v2; cheapest
+                          openai/whisper-large-v3-turbo (no speaker labels)
   --format <f>            transcribe: txt (default), srt, vtt or json (json
                           times every word)
   --scale <n>             upscale: 1 (sharpen), 2 (default), 4 or 8
   -r, --resolution <r>    upscale-video: 1080P, 2K (default) or 4K
+  --language <code>       dub (required): en, zh, es-MX, pt-BR, fr, de, ja, …
+                          (all: \`makemidas models bytedance/seed-audio-1.5-dub\`)
+  separate takes MP3, WAV, M4A, AAC or OGG, dub MP4 or MOV, up to 50 MB and
+  5 minutes; both are billed per minute of the file, by the second
 
 Avatar options:
   -m, --model <id>        kie/infinitetalk or kwaivgi/kling-ai-avatar (default:
@@ -286,6 +297,8 @@ Examples:
   makemidas film new "A 20-second ad for our cold brew" --max-credits 40
   makemidas film new "Why our mugs never chip" --style social --max-credits 30
   makemidas avatar host.png line.mp3 -r 720p --max-credits 40
+  makemidas separate interview.mp3 --max-credits 20
+  makemidas dub demo.mp4 --language es-MX --max-credits 100
   makemidas render quote-card --set quote="Make it simple." --set author=Ada
   makemidas html card.html --css card.css --size og
   makemidas html intro.html --video --seconds 6
@@ -317,6 +330,12 @@ function editTask(command: string): EditTask {
   if (command === 'upscale') return 'upscale-image';
   return 'upscale-video';
 }
+
+/** The commands that edit one uploaded recording: its task, upload and file. */
+const RECORDING_EDITS = {
+  separate: { task: 'separate-audio', kind: 'separation', what: 'audio file' },
+  dub: { task: 'dub-video', kind: 'dub', what: 'video' },
+} as const;
 
 /** `avatar <photo> <voice>`, or `avatar <voice> --character <id>`. */
 function avatarSources(
@@ -573,6 +592,21 @@ async function main(argv: string[]): Promise<void> {
           })
         : commands.generate(api, g, input, [source], save, wait, maxCredits(v));
     }
+    case 'separate':
+    case 'dub': {
+      const { task, kind, what } = RECORDING_EDITS[command];
+      const source = sourceArg(rest, command, what);
+      return commands.generate(
+        api,
+        g,
+        editInput(task, v),
+        [],
+        save,
+        wait,
+        maxCredits(v),
+        { kind, source }
+      );
+    }
     case 'compare': {
       compareOptions(v);
       const prompt = rest.join(' ').trim();
@@ -751,9 +785,18 @@ async function main(argv: string[]): Promise<void> {
             ? commands.estimate(api, g, input, [], kind, { kind: 'video', source })
             : commands.estimate(api, g, input, [source], kind);
         }
+        case 'separate':
+        case 'dub': {
+          const { task, kind: upload, what } = RECORDING_EDITS[kind];
+          const source = sourceArg(args, `estimate ${kind}`, what);
+          return commands.estimate(api, g, editInput(task, v), [], kind, {
+            kind: upload,
+            source,
+          });
+        }
         default:
           throw usageError(
-            'Use `estimate <command> …` with image, video, music, sfx, speech, transcribe, remove-bg, upscale, upscale-video or avatar.'
+            'Use `estimate <command> …` with image, video, music, sfx, speech, transcribe, remove-bg, upscale, upscale-video, avatar, separate or dub.'
           );
       }
     }

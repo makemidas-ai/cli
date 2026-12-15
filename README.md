@@ -41,6 +41,8 @@ makemidas film new "a 15-second social video for our mugs" --style social --max-
 | `upscale <image> [--scale 1\|2\|4\|8]` | Upscale an image (1 sharpens at the same size; default 2) |
 | `upscale-video <video> [--resolution 1080P\|2K\|4K]` | Upscale an MP4 or MOV clip of up to 60 s (default 2K) |
 | `avatar <photo> <voice>` | Lip-sync a portrait to a voice track (a talking avatar video); `--character <id>` in place of the photo ([below](#talking-avatars)) |
+| `separate <audio>` | Split audio into a voice track and a background track (music, effects, ambience) ([below](#split-audio-and-dub-videos)) |
+| `dub <video> --language <code>` | Dub a video into one of 30 languages, keeping the voices, music and effects ([below](#split-audio-and-dub-videos)) |
 | `compare "<prompt>" --models a,b[,c,d]` | One prompt on 2–4 image models, one image each |
 | `templates [<category>]`, `template <id>` | HTML templates (built-in and saved), their fields and today's free renders |
 | `render <id> --set f=v…` | Fill a template and save the image, or `--video` for an animated one ([below](#templates-and-your-own-html)) |
@@ -60,7 +62,7 @@ makemidas film new "a 15-second social video for our mugs" --style social --max-
 | `credits buy` (or `credits link`) | Links to buy a plan or credit pack, with prices; opens nothing |
 | `models [image\|video\|audio\|transcription\|edit] [--for <use>]` | Model ids, options and credit prices; `--for draft\|final\|edit\|text\|references\|first-last\|sound` lists the image and video models good for that job |
 | `models <id>` | One model: options, defaults, voices, prices and an example request |
-| `estimate <command> "<prompt>"\|<file>` | Price a request without charging; `<command>` is `image`, `video`, `music`, `sfx`, `speech`, `transcribe`, `remove-bg`, `upscale`, `upscale-video` or `avatar`, with that command's options |
+| `estimate <command> "<prompt>"\|<file>` | Price a request without charging; `<command>` is `image`, `video`, `music`, `sfx`, `speech`, `transcribe`, `remove-bg`, `upscale`, `upscale-video`, `avatar`, `separate` or `dub`, with that command's options |
 | `captions <video> --transcript <t.json> [--max-words n] [--position auto\|bottom\|middle\|top] [--no-render]` | Word-by-word captions burned into a video on your computer (HyperFrames and FFmpeg), the spoken word lit; free ([below](#captions-and-cuts-on-your-computer)) |
 | `cut <video\|audio> --transcript <t.json> --list \| --remove 3,12-18 \| --fillers \| --gaps <s>` | Cut a recording on its words with FFmpeg and write the cut's transcript; free |
 | `frames <video\|url> [--count 1-16] [--width 120-1920]` | Stills evenly spread over a clip and one contact sheet (`<name>-frames/sheet.jpg`), made on your computer with FFmpeg; free, nothing is sent |
@@ -81,6 +83,8 @@ makemidas transcribe https://example.com/talk.mp3 -o -     # print the text
 makemidas remove-bg product.jpg
 makemidas upscale photo.png --scale 4
 makemidas upscale-video clip.mp4 --resolution 4K
+makemidas separate interview.mp3
+makemidas dub demo.mp4 --language es-MX
 makemidas compare "a red fox in the snow" --models <id-a>,<id-b>
 makemidas delete <id> --yes
 makemidas feedback "The upscale kept the noise" --kind bug --generation <id>
@@ -95,8 +99,10 @@ FLAC, OGG, Opus, WEBM, MP4 or MOV, up to 100 MB and 60 minutes) or passes a
 link for the server to download, then saves the transcript in `--format`
 (default `txt`); `-o -` prints it on stdout and `--no-download` prints its
 link. The model defaults to `openai/whisper-large-v2`; `-m
-nvidia/nemotron-3.5-transcribe` is faster and cheaper. `upscale-video`
-uploads the same way. Uploaded files are deleted after 7 days; the `fileId`
+nvidia/nemotron-3.5-transcribe` is faster and cheaper, and `-m
+openai/whisper-large-v3-turbo` the cheapest (MP3, M4A, WAV, FLAC or OGG up
+to 25 MB, no speaker labels). `upscale-video`, `separate` and `dub`
+upload the same way. Uploaded files are deleted after 7 days; the `fileId`
 an upload printed in `--json` can be passed instead of the file.
 
 `compare` saves each model's image and prints `<model>  <file>` per line.
@@ -127,7 +133,7 @@ command again.
 
 `captions` and `cut` work on a local file with its transcript, and send
 nothing to MakeMidas. The transcript is the JSON `transcribe` saves
-(`--format json`), where every word has its own time with either model. A
+(`--format json`), where every word has its own time with every model. A
 Whisper transcript made before 2026-12-05 has sentence times only, so its
 word times are estimated; transcribe it again for exact ones.
 
@@ -171,6 +177,25 @@ when you have only a script. `-m kie/infinitetalk` takes up to 15 seconds at
 out, the first model on sale is used (`makemidas models edit`).
 `--direction` describes expression and movement. `makemidas estimate avatar
 <photo> <voice>` prices it first.
+
+## Split audio and dub videos
+
+`separate` splits a recording into two MP3s: the voices (speech and
+singing) and the background (music, effects and ambience). `dub` translates
+the speech in a video into another language, on the original timing, and
+keeps each speaker's voice, the music and the effects:
+
+```bash
+makemidas estimate separate interview.mp3
+makemidas separate interview.mp3 --max-credits 20   # …-voice.mp3, …-background.mp3
+makemidas models bytedance/seed-audio-1.5-dub       # its 30 languages and price
+makemidas dub demo.mp4 --language es-MX --max-credits 100
+```
+
+Both take a file or a link up to 50 MB and 5 minutes (`separate`: MP3, WAV,
+M4A, AAC or OGG; `dub`: MP4 or MOV) and are billed per minute of it, by the
+second, with a small minimum. Use recordings you have the rights to: a
+copyrighted song is refused, and its credits come back.
 
 ## Templates and your own HTML
 

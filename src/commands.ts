@@ -50,8 +50,10 @@ const EXTENSIONS: Record<string, string> = {
 };
 
 /** Where a generation's file goes: `<dir>/makemidas-<id>-<n>.<ext>`. */
+/** `makemidas-<id>-<n>.<ext>`; a separated track is named for what it holds. */
 function outputPath(dir: string, generation: Generation, n: number, ext: string) {
-  return join(dir, `makemidas-${generation.id.slice(0, 8)}-${n}.${ext}`);
+  const part = generation.outputs[n - 1]?.track ?? n;
+  return join(dir, `makemidas-${generation.id.slice(0, 8)}-${part}.${ext}`);
 }
 
 export async function writeOutput(
@@ -284,7 +286,7 @@ async function quotedRequest(
   return { ...quote.request, quotedCredits: quote.credits };
 }
 
-/** Upload a file or link to audio- or video-uploads; returns its fileId. */
+/** Upload a file or link to one of the media uploads; returns its fileId. */
 async function uploadMedia(
   api: Api,
   kind: MediaUploadKind,
@@ -307,7 +309,7 @@ function formatSeconds(seconds: number): string {
   return `${m} min ${String(s).padStart(2, '0')} s`;
 }
 
-/** A file to upload before the request: transcription audio or a video to upscale. */
+/** A file to upload before the request: audio to transcribe, a video to upscale… */
 export interface MediaSource {
   kind: MediaUploadKind;
   source: string;
@@ -471,6 +473,9 @@ function settings(request: Estimate['request']): string {
   }
   if (request.upscaleFactor) parts.push(`${request.upscaleFactor}x`);
   if (request.voice) parts.push(`voice ${request.voice}`);
+  if (request.task === 'dub-video' && request.language) {
+    parts.push(`into ${request.language}`);
+  }
   if (request.instrumental) parts.push('instrumental');
   if (request.loop) parts.push('loop');
   if (request.kind === 'image' || request.kind === 'video') {
@@ -652,6 +657,9 @@ function prices(model: Model): string {
     case 'transcription':
       return `${model.creditsPerHour} per hour of audio`;
     case 'edit':
+      if (model.creditsPerMinute !== undefined) {
+        return `${model.creditsPerMinute} per minute${model.minCredits ? `, at least ${model.minCredits}` : ''}`;
+      }
       if (model.creditsPerSecond?.length) {
         return model.creditsPerSecond
           .map((c) => `${c.resolution} ${c.creditsPerSecond}/s`)
@@ -760,6 +768,9 @@ export async function modelDetails(
       print(`  Limits: ${model.limits}`);
       if (model.upscaleFactors?.length) {
         print(`  Scales: ${model.upscaleFactors.map((f) => `${f}x`).join(', ')}`);
+      }
+      if (model.languages?.length) {
+        print(`  Languages: ${model.languages.join(', ')}`);
       }
       print(`  Credits: ${prices(model)}`);
       break;

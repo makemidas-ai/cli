@@ -148,6 +148,22 @@ test('edits, transcripts and comparisons check their options', () => {
     () => editInput('upscale-video', parse(['-r', '720p']).values),
     /1080P, 2K or 4K/
   );
+  assert.deepEqual(editInput('separate-audio', parse([]).values), {
+    kind: 'edit',
+    task: 'separate-audio',
+  });
+  assert.deepEqual(
+    editInput('dub-video', parse(['--language', 'es-MX']).values),
+    { kind: 'edit', task: 'dub-video', language: 'es-MX' }
+  );
+  assert.throws(
+    () => editInput('dub-video', parse([]).values),
+    /language to dub into/
+  );
+  assert.throws(
+    () => editInput('separate-audio', parse(['--language', 'en']).values),
+    /--language is not for `separate`/
+  );
   assert.throws(
     () => editInput('remove-background', parse(['--scale', '2']).values),
     /--scale is not for `remove-bg`/
@@ -683,6 +699,79 @@ test('`makemidas upscale-video` uploads the raw video and sends its fileId', asy
         kind: 'edit',
         task: 'upscale-video',
         resolution: '4K',
+        fileId: FILE_ID,
+      });
+    }
+  );
+});
+
+test('`makemidas separate` saves the voice and background tracks by name', async () => {
+  const dir = await tempDir();
+  const audio = join(dir, 'talk.mp3');
+  await writeFile(audio, new Uint8Array([1, 2, 3]));
+  await withServer(
+    (req, baseUrl) => {
+      if (req.path === '/api/v1/separation-uploads') {
+        return json(201, { fileId: FILE_ID, durationSeconds: 21.8, credits: 6 });
+      }
+      if (req.path.startsWith('/files/')) {
+        return { status: 200, bytes: new Uint8Array([7]), type: 'audio/mpeg' };
+      }
+      return json(
+        201,
+        generation('edit', 'done', [
+          { status: 'done', url: `${baseUrl}/files/v`, track: 'voice' },
+          { status: 'done', url: `${baseUrl}/files/b`, track: 'background' },
+        ])
+      );
+    },
+    async (baseUrl, seen) => {
+      const result = await run(['separate', audio, '-o', dir, '--base-url', baseUrl]);
+      assert.equal(result.code, 0, result.stderr);
+      assert.equal(seen[0].path, '/api/v1/separation-uploads');
+      assert.equal(seen[0].headers['content-type'], 'audio/mpeg');
+      assert.deepEqual(body(seen[1]), {
+        kind: 'edit',
+        task: 'separate-audio',
+        fileId: FILE_ID,
+      });
+      assert.deepEqual(result.stdout.trim().split('\n'), [
+        join(dir, 'makemidas-aaaaaaaa-voice.mp3'),
+        join(dir, 'makemidas-aaaaaaaa-background.mp3'),
+      ]);
+    }
+  );
+});
+
+test('`makemidas dub` uploads the video and sends the language', async () => {
+  const dir = await tempDir();
+  const clip = join(dir, 'clip.mp4');
+  await writeFile(clip, new Uint8Array([0, 0, 0, 24]));
+  await withServer(
+    (req) =>
+      req.path === '/api/v1/dub-uploads'
+        ? json(201, { fileId: FILE_ID, durationSeconds: 4.4, credits: 10 })
+        : json(202, generation('edit', 'running')),
+    async (baseUrl, seen) => {
+      const missing = await run(['dub', clip, '--base-url', baseUrl]);
+      assert.equal(missing.code, EXIT.USAGE);
+      assert.equal(seen.length, 0);
+      const result = await run([
+        'dub',
+        clip,
+        '--language',
+        'zh',
+        '--no-wait',
+        '--base-url',
+        baseUrl,
+      ]);
+      assert.equal(result.code, EXIT.NOT_READY, result.stderr);
+      assert.equal(seen[0].path, '/api/v1/dub-uploads');
+      assert.equal(seen[0].headers['content-type'], 'video/mp4');
+      assert.deepEqual(body(seen[1]), {
+        kind: 'edit',
+        task: 'dub-video',
+        language: 'zh',
         fileId: FILE_ID,
       });
     }

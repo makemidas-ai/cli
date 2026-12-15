@@ -381,19 +381,23 @@ export const EDIT_COMMANDS: Record<EditTask, string> = {
   'upscale-image': 'upscale',
   'upscale-video': 'upscale-video',
   'talking-avatar': 'avatar',
+  'separate-audio': 'separate',
+  'dub-video': 'dub',
 };
 
 const VIDEO_UPSCALE_RESOLUTIONS = ['1080P', '2K', '4K'];
 const AVATAR_RESOLUTIONS = ['480p', '720p'];
 
-/** A `makemidas remove-bg|upscale|upscale-video` request (kind edit). */
+/** A `makemidas remove-bg|upscale|upscale-video|avatar|separate|dub` request (kind edit). */
 export function editInput(task: EditTask, v: Values): GenerationInput {
   const command = EDIT_COMMANDS[task];
   const others = [
     ...VISUAL_OPTIONS.filter((name) => name !== 'resolution'),
     ...MUSIC_OPTIONS,
     ...SFX_OPTIONS,
-    ...SPEECH_OPTIONS,
+    ...SPEECH_OPTIONS.filter(
+      (name) => name !== 'language' || task !== 'dub-video'
+    ),
     'duration',
     'format',
   ];
@@ -444,6 +448,15 @@ export function editInput(task: EditTask, v: Values): GenerationInput {
       throw usageError('--resolution must be 1080P, 2K or 4K.');
     }
     input.resolution = resolution;
+  }
+  if (task === 'dub-video') {
+    const language = v.language?.trim();
+    if (!language) {
+      throw usageError(
+        'Give the language to dub into: `makemidas dub clip.mp4 --language es-MX` (`makemidas models bytedance/seed-audio-1.5-dub` lists them).'
+      );
+    }
+    input.language = language;
   }
   const quoted = quotedCredits(v);
   if (quoted !== undefined) input.quotedCredits = quoted;

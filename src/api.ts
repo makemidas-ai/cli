@@ -23,6 +23,8 @@ export interface Output {
   status: 'running' | 'done' | 'failed';
   /** Signed link, valid for an hour. */
   url?: string;
+  /** Separated audio only: which of the two tracks this is. */
+  track?: 'voice' | 'background';
   /** Audio only: cover art the model made. */
   coverUrl?: string;
   /** Transcription only: the start of the text and its facts. */
@@ -166,6 +168,11 @@ export type Model =
       limits: string;
       credits?: { resolution: string; credits: number }[];
       creditsPerSecond?: { resolution: string; creditsPerSecond: number }[];
+      /** Separate-audio and dub-video: by the second, at least `minCredits`. */
+      creditsPerMinute?: number;
+      minCredits?: number;
+      /** Dub-video: the languages it dubs into. */
+      languages?: string[];
       upscaleFactors?: number[];
     });
 
@@ -203,7 +210,9 @@ export type EditTask =
   | 'remove-background'
   | 'upscale-image'
   | 'upscale-video'
-  | 'talking-avatar';
+  | 'talking-avatar'
+  | 'separate-audio'
+  | 'dub-video';
 
 export interface GenerationInput {
   kind: Kind;
@@ -213,8 +222,8 @@ export interface GenerationInput {
   /** Audio and edits. */
   task?: AudioTask | EditTask;
   /**
-   * Transcription, video upscale and talking avatars: an id from audio-,
-   * video- or voice-uploads.
+   * Transcription, video upscale, talking avatars, audio to split and videos
+   * to dub: an id from audio-, video-, voice-, separation- or dub-uploads.
    */
   fileId?: string;
   aspectRatio?: string;
@@ -240,6 +249,7 @@ export interface GenerationInput {
   delivery?: string;
   speed?: number;
   stability?: number;
+  /** Voiceovers and dubs. */
   language?: string;
   /** Image upscale: 1, 2, 4 or 8. */
   upscaleFactor?: number;
@@ -252,7 +262,7 @@ export interface GenerationInput {
   quotedCredits?: number;
 }
 
-/** `POST /audio-, /video- and /voice-uploads`: the file, measured and priced. */
+/** `POST /audio-uploads` and the other media uploads: the file, measured and priced. */
 export interface MediaUpload {
   fileId: string;
   fileName?: string;
@@ -685,7 +695,7 @@ export interface SavedTemplateInput {
   fields?: unknown[];
 }
 
-export type MediaUploadKind = 'audio' | 'video' | 'voice';
+export type MediaUploadKind = 'audio' | 'video' | 'voice' | 'separation' | 'dub';
 
 interface RequestOptions {
   method?: string;
@@ -721,7 +731,7 @@ const AUDIO_TYPES: Record<string, string> = {
   '.webm': 'audio/webm',
   ...VIDEO_TYPES,
 };
-/** Talking avatar voice tracks. */
+/** Talking avatar voice tracks, and audio to split. */
 const VOICE_TYPES: Record<string, string> = {
   '.mp3': 'audio/mpeg',
   '.wav': 'audio/wav',
@@ -752,6 +762,12 @@ const MEDIA_UPLOADS: Record<
     types: VOICE_TYPES,
     what: 'MP3, WAV, M4A, AAC or OGG',
   },
+  separation: {
+    path: '/separation-uploads',
+    types: VOICE_TYPES,
+    what: 'MP3, WAV, M4A, AAC or OGG',
+  },
+  dub: { path: '/dub-uploads', types: VIDEO_TYPES, what: 'MP4 or MOV' },
 };
 
 const isUrl = (source: string) => /^https?:\/\//i.test(source);

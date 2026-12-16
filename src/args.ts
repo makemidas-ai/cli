@@ -453,7 +453,7 @@ export function editInput(task: EditTask, v: Values): GenerationInput {
     const language = v.language?.trim();
     if (!language) {
       throw usageError(
-        'Give the language to dub into: `makemidas dub clip.mp4 --language es-MX` (`makemidas models bytedance/seed-audio-1.5-dub` lists them).'
+        'Give the language to dub into: `makemidas dub clip.mp4 --language fr` (`makemidas models bytedance/seed-audio-1.5-dub` lists them).'
       );
     }
     input.language = language;

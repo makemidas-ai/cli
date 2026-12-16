@@ -153,8 +153,8 @@ test('edits, transcripts and comparisons check their options', () => {
     task: 'separate-audio',
   });
   assert.deepEqual(
-    editInput('dub-video', parse(['--language', 'es-MX']).values),
-    { kind: 'edit', task: 'dub-video', language: 'es-MX' }
+    editInput('dub-video', parse(['--language', 'fr']).values),
+    { kind: 'edit', task: 'dub-video', language: 'fr' }
   );
   assert.throws(
     () => editInput('dub-video', parse([]).values),

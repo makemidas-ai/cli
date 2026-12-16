@@ -42,7 +42,7 @@ makemidas film new "a 15-second social video for our mugs" --style social --max-
 | `upscale-video <video> [--resolution 1080P\|2K\|4K]` | Upscale an MP4 or MOV clip of up to 60 s (default 2K) |
 | `avatar <photo> <voice>` | Lip-sync a portrait to a voice track (a talking avatar video); `--character <id>` in place of the photo ([below](#talking-avatars)) |
 | `separate <audio>` | Split audio into a voice track and a background track (music, effects, ambience) ([below](#split-audio-and-dub-videos)) |
-| `dub <video> --language <code>` | Dub a video into one of 30 languages, keeping the voices, music and effects ([below](#split-audio-and-dub-videos)) |
+| `dub <video> --language <code>` | Dub a video into another language, keeping the voices, music and effects ([below](#split-audio-and-dub-videos)) |
 | `compare "<prompt>" --models a,b[,c,d]` | One prompt on 2–4 image models, one image each |
 | `templates [<category>]`, `template <id>` | HTML templates (built-in and saved), their fields and today's free renders |
 | `render <id> --set f=v…` | Fill a template and save the image, or `--video` for an animated one ([below](#templates-and-your-own-html)) |
@@ -84,7 +84,7 @@ makemidas remove-bg product.jpg
 makemidas upscale photo.png --scale 4
 makemidas upscale-video clip.mp4 --resolution 4K
 makemidas separate interview.mp3
-makemidas dub demo.mp4 --language es-MX
+makemidas dub demo.mp4 --language fr
 makemidas compare "a red fox in the snow" --models <id-a>,<id-b>
 makemidas delete <id> --yes
 makemidas feedback "The upscale kept the noise" --kind bug --generation <id>
@@ -188,8 +188,8 @@ keeps each speaker's voice, the music and the effects:
 ```bash
 makemidas estimate separate interview.mp3
 makemidas separate interview.mp3 --max-credits 20   # …-voice.mp3, …-background.mp3
-makemidas models bytedance/seed-audio-1.5-dub       # its 30 languages and price
-makemidas dub demo.mp4 --language es-MX --max-credits 100
+makemidas models bytedance/seed-audio-1.5-dub       # its languages and price
+makemidas dub demo.mp4 --language fr --max-credits 100
 ```
 
 Both take a file or a link up to 50 MB and 5 minutes (`separate`: MP3, WAV,

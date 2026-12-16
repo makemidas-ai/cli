@@ -196,7 +196,7 @@ Transcribe and edit options:
                           times every word)
   --scale <n>             upscale: 1 (sharpen), 2 (default), 4 or 8
   -r, --resolution <r>    upscale-video: 1080P, 2K (default) or 4K
-  --language <code>       dub (required): en, zh, es-MX, pt-BR, fr, de, ja, …
+  --language <code>       dub (required): en, zh, fr, de, ja, pt-BR, …
                           (all: \`makemidas models bytedance/seed-audio-1.5-dub\`)
   separate takes MP3, WAV, M4A, AAC or OGG, dub MP4 or MOV, up to 50 MB and
   5 minutes; both are billed per minute of the file, by the second
@@ -298,7 +298,7 @@ Examples:
   makemidas film new "Why our mugs never chip" --style social --max-credits 30
   makemidas avatar host.png line.mp3 -r 720p --max-credits 40
   makemidas separate interview.mp3 --max-credits 20
-  makemidas dub demo.mp4 --language es-MX --max-credits 100
+  makemidas dub demo.mp4 --language fr --max-credits 100
   makemidas render quote-card --set quote="Make it simple." --set author=Ada
   makemidas html card.html --css card.css --size og
   makemidas html intro.html --video --seconds 6

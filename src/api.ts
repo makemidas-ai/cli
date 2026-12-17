@@ -77,6 +77,12 @@ export interface CreditActivity {
 export interface Credits {
   balance: number;
   expiring: { amount: number; expiresAt: string }[];
+  /**
+   * Today's unspent free credits, not in `balance`: for these models only,
+   * gone at `expiresAt`. Null when there are none; older servers leave it
+   * out.
+   */
+  daily?: { left: number; expiresAt: string; models: string[] } | null;
   plan: string | null;
   paid: boolean;
   watermarked: boolean;
@@ -187,6 +193,7 @@ export interface Estimate {
   credits: number;
   listCredits: number;
   discount: number;
+  /** Credits that can pay for this model, daily credits included. */
   balance: number;
   affordable: boolean;
   model: string;

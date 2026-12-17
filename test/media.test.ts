@@ -1249,3 +1249,73 @@ test('`makemidas credits` without a plan points to plans and packs', async () =>
     }
   );
 });
+
+test('`makemidas credits` shows the daily credits apart from the balance', async () => {
+  const credits = {
+    balance: 0,
+    expiring: [],
+    daily: {
+      left: 7,
+      expiresAt: '2026-12-18T00:00:00.000Z',
+      models: ['acme/lite'],
+    },
+    plan: null,
+    paid: false,
+    watermarked: true,
+    concurrency: 1,
+    maxOutputs: 1,
+  };
+  await withServer(
+    () => json(200, credits),
+    async (baseUrl) => {
+      const result = await run(['credits', '--base-url', baseUrl]);
+      assert.equal(result.code, 0, result.stderr);
+      assert.match(result.stdout, /^0 credits /);
+      assert.match(
+        result.stdout,
+        /7 free daily credits left, only for acme\/lite, until 2026-12-18 00:00 UTC/
+      );
+      const raw = await run(['credits', '--json', '--base-url', baseUrl]);
+      assert.deepEqual(JSON.parse(raw.stdout), credits);
+    }
+  );
+});
+
+test('`makemidas compare` counts daily credits only on the model they pay for', async () => {
+  // 10 daily credits for a/one; b/two costs 10 from the balance.
+  for (const [balance, code] of [
+    [10, 0],
+    [9, EXIT.CREDITS],
+  ]) {
+    for (const models of ['a/one,b/two', 'b/two,a/one']) {
+      await withServer(
+        (req, baseUrl) => {
+          if (req.path.endsWith('/estimate')) {
+            const { model } = body(req);
+            return json(
+              200,
+              model === 'a/one'
+                ? estimateFor(model, 5, balance + 10)
+                : estimateFor(model, 10, balance)
+            );
+          }
+          return json(201, comparison(baseUrl));
+        },
+        async (baseUrl) => {
+          const result = await run([
+            'compare',
+            'fox',
+            '--models',
+            models,
+            '--max-credits',
+            '15',
+            '--no-download',
+            '--base-url',
+            baseUrl,
+          ]);
+          assert.equal(result.code, code, result.stderr);
+        }
+      );
+    }
+  }
+});

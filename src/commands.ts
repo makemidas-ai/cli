@@ -547,6 +547,11 @@ export async function credits(api: Api, g: Globals): Promise<void> {
     return;
   }
   print(`${result.balance} credits (plan: ${result.plan ?? 'free'}).`);
+  if (result.daily) {
+    print(
+      `${result.daily.left} free daily credits left, only for ${result.daily.models.join(', ')}, until ${result.daily.expiresAt.slice(0, 16).replace('T', ' ')} UTC.`
+    );
+  }
   if (result.watermarked) {
     print(
       'No plan or credit pack yet: credits come from a plan or a credit pack (`makemidas credits buy`).'
@@ -815,7 +820,15 @@ async function quotedComparison(
     )
   );
   const total = quotes.reduce((sum, quote) => sum + quote.credits, 0);
-  const balance = quotes[0]?.balance ?? 0;
+  // A quote's balance counts daily credits only on the models they pay for,
+  // so the lowest one is what every model can spend.
+  const shared = Math.min(...quotes.map((quote) => quote.balance));
+  const covered = quotes.filter((quote) => quote.balance > shared);
+  const daily = Math.min(
+    covered.reduce((sum, quote) => sum + quote.credits, 0),
+    Math.max(...quotes.map((quote) => quote.balance)) - shared
+  );
+  const balance = shared + daily;
   if (total > maxCredits) {
     throw new CliError(
       `This comparison costs ${total} credits (${quotes.map((q) => `${q.model} ${q.credits}`).join(', ')}), over --max-credits ${maxCredits}. Nothing was charged.`,

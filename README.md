@@ -342,12 +342,20 @@ cd film-<id8>-edit && npm run render                 # renders/film.mp4, free
 
 ## Credits
 
-Every generation spends credits at the same prices as the website. A new
-account gets free credits once its email is verified; after that, credits
+Every generation spends credits at the same prices as the website. Credits
 come from a monthly plan or a one-time credit pack (`makemidas credits buy`
-prints the links and prices). `makemidas
-models` shows the prices;
+prints the links and prices). `makemidas models` shows the prices;
 `--quoted-credits <n>` refuses to charge anything else.
+
+An account that hasn't paid also gets 10 free credits on each day it signs in
+on the website; no command claims them. They pay for Midas Lite images only
+(1 credit each at 1K, no watermark) and are gone at midnight UTC.
+`makemidas credits` shows what is left of them apart from the balance:
+
+```bash
+makemidas image "a paper boat on a pond" --resolution 1K \
+  --model black-forest-labs/flux-2-klein-4b
+```
 
 Check a price before spending, with the same options as the real command
 (nothing is charged, and it exits 0 even when the balance is short):

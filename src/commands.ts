@@ -19,7 +19,7 @@ import type {
 } from './api.ts';
 import { envCredential, login } from './auth.ts';
 import { deleteProfile, loadProfile, saveProfile } from './config.ts';
-import { CliError, EXIT } from './errors.ts';
+import { CliError, EXIT, topupUrl } from './errors.ts';
 import { formatBytes, log, print, printJson, warn } from './output.ts';
 
 export interface Globals {
@@ -208,7 +208,11 @@ export async function waitFor(
   const deadline = Date.now() + timeoutMin * 60_000;
   let current = generation;
   while (current.status === 'running' && Date.now() < deadline) {
-    log(`Rendering ${current.kind}… (${current.id})`);
+    log(
+      current.submission === 'unknown'
+        ? `Waiting for the model provider to confirm ${current.id}; don't run it again…`
+        : `Rendering ${current.kind}… (${current.id})`
+    );
     current = await api.generation(current.id, 40);
   }
   return current;
@@ -239,7 +243,9 @@ export function report(
   }
   if (generation.status === 'running') {
     throw new CliError(
-      `Still rendering. Run \`makemidas get ${generation.id} --wait\` later.`,
+      generation.submission === 'unknown'
+        ? `The model provider has not confirmed it yet; don't run it again. Within 15 minutes it runs or is refunded: \`makemidas get ${generation.id} --wait\`.`
+        : `Still rendering. Run \`makemidas get ${generation.id} --wait\` later.`,
       EXIT.NOT_READY,
       'not_ready'
     );
@@ -279,7 +285,14 @@ async function quotedRequest(
       `This costs ${quote.credits} credits and your balance is ${quote.balance}. Nothing was charged.`,
       EXIT.CREDITS,
       'insufficient_credits',
-      quote.suggestedModel ? { suggestedModel: quote.suggestedModel } : {}
+      {
+        ...(quote.suggestedModel
+          ? { suggestedModel: quote.suggestedModel }
+          : {}),
+        required: quote.credits,
+        balance: quote.balance,
+        topupUrl: quote.topupUrl ?? topupUrl(api.baseUrl),
+      }
     );
   }
   log(`Quoted ${quote.credits} credits.`);
@@ -509,6 +522,9 @@ export async function estimate(
   );
   if (!result.affordable && result.suggestedModel) {
     print(`Suggested model: ${result.suggestedModel} (fits your balance)`);
+  }
+  if (!result.affordable) {
+    print(`Get more credits: ${result.topupUrl ?? topupUrl(api.baseUrl)}`);
   }
   log(
     `Nothing was charged. Generate at this price with \`makemidas ${command}\` and the same options plus --max-credits ${result.credits}.`
@@ -840,7 +856,14 @@ async function quotedComparison(
     throw new CliError(
       `This comparison costs ${total} credits and your balance is ${balance}. Nothing was charged.`,
       EXIT.CREDITS,
-      'insufficient_credits'
+      'insufficient_credits',
+      {
+        required: total,
+        balance,
+        topupUrl:
+          quotes.find((quote) => quote.topupUrl)?.topupUrl ??
+          topupUrl(api.baseUrl),
+      }
     );
   }
   log(`Quoted ${total} credits.`);

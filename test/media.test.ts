@@ -375,6 +375,24 @@ test('`makemidas music` waits for the track and saves it as MP3', async () => {
   );
 });
 
+test('an unconfirmed submit says not to run it again', async () => {
+  await withServer(
+    () => json(202, { ...generation('audio', 'running'), submission: 'unknown' }),
+    async (baseUrl) => {
+      const result = await run([
+        'voiceover',
+        'Welcome back.',
+        '--no-wait',
+        '--base-url',
+        baseUrl,
+      ]);
+      assert.equal(result.code, EXIT.NOT_READY, result.stderr);
+      assert.match(result.stderr, /not confirmed it yet; don't run it again/);
+      assert.match(result.stderr, new RegExp(`makemidas get ${GEN_ID} --wait`));
+    }
+  );
+});
+
 test('`makemidas voiceover` is speech; --no-wait exits 7 with the id', async () => {
   await withServer(
     () => json(202, generation('audio', 'running')),
@@ -1314,6 +1332,14 @@ test('`makemidas compare` counts daily credits only on the model they pay for', 
             baseUrl,
           ]);
           assert.equal(result.code, code, result.stderr);
+          if (code) {
+            assert.ok(
+              result.stderr.includes(
+                `Get more credits: ${baseUrl}/pricing?ref=cli&utm_source=cli`
+              ),
+              result.stderr
+            );
+          }
         }
       );
     }

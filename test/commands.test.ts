@@ -91,6 +91,9 @@ const ESTIMATE: Estimate = {
   suggestedModel: 'wan/wan-fast',
 };
 
+const CLI_TOPUP =
+  'https://makemidas.test/pricing?ref=cli&utm_source=cli&utm_medium=cli&utm_campaign=topup';
+
 const AFFORDABLE: Estimate = {
   ...ESTIMATE,
   balance: 100,
@@ -209,9 +212,20 @@ test('estimate prints the price, balance and a cheaper model', async () => {
       'Settings: 16:9, 720p, 4s, 1 output',
       'Balance: 20 credits, not enough',
       'Suggested model: wan/wan-fast (fits your balance)',
+      `Get more credits: ${CLI_TOPUP}`,
       '',
     ].join('\n')
   );
+});
+
+test('estimate prints the top-up link the server sends', async () => {
+  const link = 'https://makemidas.test/pricing?ref=cli&utm_source=cli&from=server';
+  const { api } = apiWith(() => Response.json({ ...ESTIMATE, topupUrl: link }));
+  const input = generationInput('video', 'waves', parse([]).values);
+  const out = await stdout(() =>
+    commands.estimate(api, { json: false }, input, [])
+  );
+  assert.match(out, new RegExp(`Get more credits: ${link.replace(/[?]/g, '\\?')}\n$`));
 });
 
 test('estimate --json prints the raw response, even when affordable', async () => {
@@ -262,6 +276,45 @@ test('error details from the server become a hint and stay in JSON', async () =>
       message: 'This needs 48 credits; you have 20.',
       retryable: false,
       suggestedModel: 'wan/wan-fast',
+    },
+  });
+});
+
+test('a 402 with a top-up link shows it in the hint and keeps it in JSON', async () => {
+  const link =
+    'https://makemidas.test/pricing?ref=cli&utm_source=cli&utm_medium=cli&utm_campaign=topup';
+  const { api } = apiWith(() =>
+    Response.json(
+      {
+        error: {
+          code: 'insufficient_credits',
+          message: 'This needs 48 credits, you have 20',
+          retryable: false,
+          required: 48,
+          balance: 20,
+          topupUrl: link,
+        },
+      },
+      { status: 402 }
+    )
+  );
+  const error = await api
+    .estimate({ kind: 'video', prompt: 'x' })
+    .catch((e: unknown) => e as CliError);
+  assert.ok(error instanceof CliError);
+  assert.equal(error.exitCode, EXIT.CREDITS);
+  assert.equal(
+    formatError(error, false),
+    `Error: This needs 48 credits, you have 20\nHint: Get more credits: ${link}`
+  );
+  assert.deepEqual(JSON.parse(formatError(error, true)), {
+    error: {
+      code: 'insufficient_credits',
+      message: 'This needs 48 credits, you have 20',
+      retryable: false,
+      required: 48,
+      balance: 20,
+      topupUrl: link,
     },
   });
 });
@@ -460,6 +513,9 @@ test('--max-credits stops when the balance is short and suggests a model', async
     assert.equal(error.exitCode, EXIT.CREDITS);
     assert.equal(error.code, 'insufficient_credits');
     assert.equal(error.details.suggestedModel, 'wan/wan-fast');
+    assert.equal(error.details.required, 48);
+    assert.equal(error.details.balance, 20);
+    assert.equal(error.details.topupUrl, CLI_TOPUP);
     return true;
   });
   assert.equal(calls.length, 1);

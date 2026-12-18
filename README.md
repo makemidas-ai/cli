@@ -1,28 +1,109 @@
-# MakeMidas CLI: AI image, video and audio generation for AI agents
+<h1 align="center">MakeMidas CLI</h1>
 
-An AI image, video and audio generation CLI for Claude Code, Cursor, Codex,
-Gemini CLI, OpenClaw and people at a terminal. One command reaches Nano
-Banana, GPT Image, Seedream, Flux, Seedance, Kling, Veo, Wan, Suno, Lyria,
-Gemini TTS, Whisper and more through [MakeMidas](https://makemidas.com), paid
-with your MakeMidas credits. It also transcribes audio, removes backgrounds,
-upscales images and videos, lip-syncs talking avatars, renders HTML
-templates and your own HTML to images and videos, makes short films from a
-brief, and compares image models side by side. Coding
-agents run it like any other command; the
-[agent skill](https://github.com/makemidas-ai/skills) teaches them the
-options, and the same account works in ChatGPT and Claude through the
-[MakeMidas MCP server](https://makemidas.com/developers).
+<p align="center"><strong>AI UGC ads, product photos and short videos from your terminal or your coding agent.</strong><br>
+One command reaches Nano Banana, GPT Image, Seedream, FLUX, Seedance, Kling, Veo, Wan, Suno, Gemini TTS, Whisper and more, paid with one balance of <a href="https://makemidas.com/?utm_source=github&utm_medium=readme&utm_campaign=cli&utm_content=readme_en">MakeMidas</a> credits.</p>
+
+<p align="center">
+  <a href="https://www.npmjs.com/package/@makemidas/cli"><img src="https://img.shields.io/npm/v/@makemidas/cli?label=npm&color=cb3837" alt="npm version"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue" alt="MIT license"></a>
+  <img src="https://img.shields.io/badge/node-%3E%3D20-339933" alt="Node.js 20 or newer">
+  <a href="https://github.com/makemidas-ai/skills"><img src="https://img.shields.io/badge/agent%20skills-makemidas--ai%2Fskills-7c3aed" alt="Agent skills"></a>
+</p>
+
+<p align="center"><strong>English</strong> · <a href="README.es.md">Español</a> · <a href="README.pt-BR.md">Português (Brasil)</a></p>
+
+<p align="center">
+  <a href="https://makemidas.com/showcase/ugc-ad-mug-v2.mp4"><img src="https://makemidas.com/showcase/ugc-ad-mug-v2-poster.webp" width="260" alt="A young woman holds a sage-green travel mug up to her phone camera and talks about it, a 9:16 UGC-style ad made with MakeMidas"></a><br>
+  <sub>A 9:16 talking UGC ad made with three commands, <a href="#make-a-ugc-ad-in-three-commands">below</a> (click to play).</sub>
+</p>
 
 ```bash
 npm i -g @makemidas/cli       # or: npx @makemidas/cli …
 makemidas auth login          # opens the browser once
 makemidas image "a lighthouse at dawn, film photo" --aspect 16:9
 makemidas video "the waves roll in" --ref lighthouse.png --duration 5
-makemidas speech "Welcome back." --delivery "warm and unhurried"
-makemidas transcribe interview.m4a --format srt
-makemidas render quote-card --set quote="Make it simple." --set author=Ada
 makemidas film new "a 15-second social video for our mugs" --style social --max-credits 30
 ```
+
+## Why MakeMidas
+
+- **One balance, many models.** Image, video, music, sound effects, voiceover, transcription and editing models share one credit balance. No separate account or key per model company.
+- **Built for agents.** JSON output (`--json`), exit codes that mean one thing each, and an `Idempotency-Key` on every paid request, so an agent can retry without paying twice.
+- **The price before the spend.** `makemidas estimate` prices any request for free. `--max-credits <n>` refuses to spend more than `n`. A generation that fails gives its credits back.
+- **Files land in your project.** Results are saved where you run the command, ready for your editor, your repo or your own FFmpeg cut.
+- **Free work stays on your computer.** `frames`, `cut` and `captions` run locally with FFmpeg and HyperFrames and cost nothing.
+
+## Make a UGC ad in three commands
+
+Bring a photo of the presenter and a photo of the product. Then make a selfie-style still of the two together, the line they say, and a lip-synced video:
+
+```bash
+# 1. The still: the presenter holding your product, vertical phone shot
+makemidas image "Casual selfie-style photo for a UGC ad: the person from the first image holds the product from the second image up near her face and smiles at the camera. Bright, airy kitchen in soft daylight, vertical phone shot. Photorealistic." \
+  --ref presenter.jpg --ref mug.jpg -m black-forest-labs/flux-3-image-klein --aspect 9:16 -o ugc
+
+# 2. The line, read like a creator talking to the camera
+makemidas speech "This mug kept my coffee hot all morning. Honestly? Game changer." \
+  -m google/gemini-3.8-flash-lite-tts --voice Kore \
+  --delivery "Casual and upbeat, like a creator talking to their phone camera" -o ugc
+
+# 3. Lip-sync the still to the line
+makemidas avatar ugc/makemidas-<id>-1.png ugc/makemidas-<id>-1.wav \
+  -m kwaivgi/kling-ai-avatar -r 720p --max-credits 60 \
+  --direction "Talks to the camera like a creator filming a quick product review" -o ugc
+```
+
+What the ad above cost when it was made on 2026-12-13:
+
+| Step | Model | Credits |
+|---|---|---|
+| Still (9:16) | FLUX 3 Klein | 5 |
+| Voiceover (4.5 s) | Gemini 3.8 Flash Lite TTS | 1 |
+| Talking video (720p) | Kling AI Avatar | 50 |
+| **Total** | | **56 credits, about $0.45–$0.56** |
+
+Credit packs give 100–125 credits per US dollar. Prices change with the models, so run `makemidas estimate avatar <photo> <voice>` for today's price. For a scripted multi-shot ad with a storyboard, subtitles and music, use [film projects](#film-projects).
+
+## Use it from your agent
+
+| Where you work | How to connect |
+|---|---|
+| Claude Code | `/plugin marketplace add makemidas-ai/skills`, then `/plugin install makemidas@makemidas-skills` (skills plus the MCP server) |
+| Codex, Cursor, Gemini CLI and other agents that read skills | `npx skills add makemidas-ai/skills` |
+| OpenClaw | [`makemidas` on ClawHub](https://clawhub.ai/hypercube67-formal/makemidas) |
+| ChatGPT | [MakeMidas plugin for ChatGPT](https://chatgpt.com/plugins/plugin_asdk_app_6aee9d8fc1ec81919f9929fcdf6f24b8) |
+| Claude, VS Code and any MCP client | Remote MCP server `https://makemidas.com/api/mcp` ([setup for each app](https://makemidas.com/developers?utm_source=github&utm_medium=readme&utm_campaign=cli&utm_content=readme_en)) |
+| Scripts and CI | `MAKEMIDAS_API_KEY` with this CLI, or the [REST API](https://makemidas.com/developers?utm_source=github&utm_medium=readme&utm_campaign=cli&utm_content=readme_en) |
+
+The [agent skills](https://github.com/makemidas-ai/skills) teach the agent each command, how to price it first and what each exit code means. Then try prompts like these:
+
+```text
+Use MakeMidas to make a 9:16 UGC ad for the product in ./mug.jpg. A young creator holds it and says one line about keeping coffee hot. Show me the price before you spend.
+```
+
+```text
+Make a set of Amazon images for ./serum.png with MakeMidas: a white-background main image, a lifestyle shot and a detail shot, all with the same look.
+```
+
+```text
+Transcribe ./talk.mp4 with MakeMidas, cut the ums and long pauses, and burn in word-by-word captions on my computer.
+```
+
+## Pricing in short
+
+- Credit packs start at $10 for 1,000 credits. Monthly plans add more credits per dollar ([pricing](https://makemidas.com/pricing?utm_source=github&utm_medium=readme&utm_campaign=cli&utm_content=readme_en)).
+- An account that hasn't paid gets 10 free credits each day it signs in on the website, for Midas Lite images ([details](#credits)).
+- `makemidas models` lists every model's credit price; `makemidas estimate …` prices one request.
+
+Coming from another tool? See how MakeMidas compares with [HeyGen](https://makemidas.com/alternatives/heygen?utm_source=github&utm_medium=readme&utm_campaign=cli&utm_content=readme_en), [Higgsfield](https://makemidas.com/alternatives/higgsfield?utm_source=github&utm_medium=readme&utm_campaign=cli&utm_content=readme_en) and [OpenArt](https://makemidas.com/alternatives/openart?utm_source=github&utm_medium=readme&utm_campaign=cli&utm_content=readme_en).
+
+## What it does not do
+
+- Generation runs on MakeMidas, not on your GPU, so you need an account and credits for anything except `frames`, `cut` and `captions`.
+- The CLI has no local MCP server mode. Agents that speak MCP connect to the remote server above.
+- Uploaded files are deleted after 7 days. Keep results in your project, or in the asset library with `--keep`.
+
+# Command reference
 
 ## Commands
 

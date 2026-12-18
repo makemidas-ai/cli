@@ -48,6 +48,11 @@ export interface Generation {
   count: number;
   credits: number;
   status: 'running' | 'done' | 'failed';
+  /**
+   * While running: `submitting` while it is sent to a model provider,
+   * `unknown` when the provider never confirmed it. Don't send it again.
+   */
+  submission?: 'submitting' | 'unknown';
   watermarked: boolean;
   outputs: Output[];
   error?: string;
@@ -210,6 +215,8 @@ export interface Estimate {
   };
   /** When not affordable: the cheapest model whose default fits. */
   suggestedModel?: string;
+  /** When not affordable: the pricing page to get more credits. */
+  topupUrl?: string;
 }
 
 export type AudioTask = 'music' | 'sfx' | 'speech';
@@ -872,6 +879,14 @@ export class Api {
       }
       if (typeof body.error?.suggestedModel === 'string') {
         details.suggestedModel = body.error.suggestedModel;
+      }
+      for (const key of ['required', 'balance'] as const) {
+        if (typeof body.error?.[key] === 'number') {
+          details[key] = body.error[key];
+        }
+      }
+      if (typeof body.error?.topupUrl === 'string') {
+        details.topupUrl = body.error.topupUrl;
       }
     } catch {}
     if (code === 'price_changed' && credits !== undefined) {

@@ -17,6 +17,21 @@ export interface ErrorDetails {
   requiresPromptRevision?: boolean;
   /** A model of the same kind whose default request fits the balance. */
   suggestedModel?: string;
+  /** Out of credits: what the request needs, in credits. */
+  required?: number;
+  /** Out of credits: what the account can spend on it now. */
+  balance?: number;
+  /** Out of credits or needing a plan: the pricing page to get them. */
+  topupUrl?: string;
+}
+
+/**
+ * The pricing page, tagged as coming from the CLI. The server sends the same
+ * link with a 402; this one is for refusals the CLI makes itself, before
+ * anything reaches the server, and for servers that send none.
+ */
+export function topupUrl(baseUrl: string): string {
+  return `${baseUrl.replace(/\/$/, '')}/pricing?ref=cli&utm_source=cli&utm_medium=cli&utm_campaign=topup`;
 }
 
 export class CliError extends Error {
@@ -39,7 +54,8 @@ export class CliError extends Error {
 
 /** One short line on what to do next, from the server's error details. */
 export function errorHint(error: CliError): string | undefined {
-  const { retryable, requiresPromptRevision, suggestedModel } = error.details;
+  const { retryable, requiresPromptRevision, suggestedModel, topupUrl } =
+    error.details;
   const parts: string[] = [];
   if (requiresPromptRevision) {
     parts.push('Change the prompt or reference images before trying again.');
@@ -48,6 +64,9 @@ export function errorHint(error: CliError): string | undefined {
   }
   if (suggestedModel) {
     parts.push(`\`--model ${suggestedModel}\` fits your balance.`);
+  }
+  if (topupUrl) {
+    parts.push(`Get more credits: ${topupUrl}`);
   }
   return parts.length ? parts.join(' ') : undefined;
 }
